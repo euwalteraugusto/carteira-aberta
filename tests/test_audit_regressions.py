@@ -14,9 +14,9 @@ from unittest import mock
 
 try:
     import duckdb
-    import fakeredis
     from fastapi.testclient import TestClient
 
+    from redis_support import make_client
     from trusted_analytics.agents import build_graph, run_question
     from trusted_analytics.agents.cache import (
         InMemoryAnswerCache,
@@ -256,7 +256,7 @@ class InputGuardrails(unittest.TestCase):
             self.assertNotIn("receita por estado", fact.lower())  # só metadados estruturados
             self.assertFalse(any("123" in t for t in tokens))
 
-        client = fakeredis.FakeRedis(decode_responses=True)
+        client = make_client()
         graph_run(ScriptedLLM({"planner": METRIC_PLAN, "narrative": "ok"}),
                   question="Receita por estado para 123.456.789-09", memory=RedisMemoryStore(client))
         dump = " ".join(str(client.hgetall(k)) if client.type(k) == "hash" else str(client.smembers(k))
@@ -301,7 +301,7 @@ class CacheCorrectness(unittest.TestCase):
         self.assertEqual(cache.get("c"), {"v": "c"})
 
     def test_redis_entries_expire(self):
-        client = fakeredis.FakeRedis(decode_responses=True)
+        client = make_client()
         RedisAnswerCache(client, ttl_s=60).set("k", {"v": 1})
         self.assertGreater(client.ttl("ta:cache:k"), 0)
         RedisMemoryStore(client, ttl_s=60).remember("receita", "fato")

@@ -8,6 +8,9 @@ import os
 
 import pytest
 
+# Antes de qualquer import do projeto: os testes não leem o .env de quem os roda.
+os.environ["TA_SKIP_DOTENV"] = "1"
+
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):

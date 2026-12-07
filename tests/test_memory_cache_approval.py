@@ -2,8 +2,7 @@ import json
 import unittest
 
 try:
-    import fakeredis
-
+    from redis_support import make_client
     from trusted_analytics.agents import build_graph, resume_question, run_question
     from trusted_analytics.agents.cache import (
         InMemoryAnswerCache,
@@ -30,7 +29,7 @@ APPROVE = json.dumps({"approved": True, "reason": "ok"})
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")
 class RedisMemory(unittest.TestCase):
     def setUp(self):
-        self.client = fakeredis.FakeRedis(decode_responses=True)
+        self.client = make_client()
         self.mem = RedisMemoryStore(self.client)
 
     def test_recall_ranks_by_overlap_and_persists(self):
@@ -79,7 +78,7 @@ class AnswerCaching(unittest.TestCase):
         self._check(InMemoryAnswerCache())
 
     def test_redis_cache(self):
-        self._check(RedisAnswerCache(fakeredis.FakeRedis(decode_responses=True)))
+        self._check(RedisAnswerCache(make_client()))
 
     def test_failures_and_blocked_are_not_cached(self):
         cache = InMemoryAnswerCache()

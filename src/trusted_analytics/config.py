@@ -8,6 +8,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+# Carrega o .env da raiz (chaves e opções locais). Variáveis já definidas no ambiente têm
+# prioridade. TA_SKIP_DOTENV=1 desliga o carregamento (usado nos testes, para não dependerem
+# da configuração de quem os roda).
+if not os.environ.get("TA_SKIP_DOTENV"):
+    from dotenv import load_dotenv
+
+    load_dotenv(REPO_ROOT / ".env", override=False, encoding="utf-8-sig")
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -18,7 +26,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        raw = Path(os.environ.get("WAREHOUSE_PATH", "data/warehouse/olist.duckdb"))
+        raw = Path(os.environ.get("WAREHOUSE_PATH", "data/warehouse/agent.duckdb"))
         path = raw if raw.is_absolute() else REPO_ROOT / raw
         return cls(
             warehouse_path=path,

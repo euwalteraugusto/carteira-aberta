@@ -17,7 +17,7 @@ O agente executa SQL escrito por um modelo de linguagem a partir de texto de usu
 Parser do DuckDB como camada autoritativa; bloqueio de funções de metadados; limite de memória e configuração travada; mensagens de erro sem caminhos do servidor (para o usuário e para o LLM); falha de LLM, Redis ou rede vira resposta de erro controlada, nunca HTTP 500; `API_KEY` opcional na API; limite de tamanho do `thread_id`; criação do serviço protegida contra concorrência.
 
 ## Limites conhecidos (documentados, não resolvidos)
-- Não há allowlist de tabelas no SQL livre. O que protege é o conteúdo do banco: só há tabelas de fatos e views de staging cujos arquivos de origem o banco não consegue abrir. A evolução correta é dar ao agente um banco com apenas as tabelas de fatos.
+- ~~Sem allowlist de tabelas~~ **Resolvido:** o agente usa `data/warehouse/agent.duckdb` (`scripts/build_agent_db.py`), que contém apenas `fct_orders` e `fct_order_items`. Staging e arquivos de origem não existem nesse banco.
 - O timeout não é rígido: algumas funções só checam a interrupção ao terminar. O limite de memória complementa; para garantia real, executar em subprocesso com kill.
 - Sem autenticação por padrão e sem rate limit: a API é pensada para localhost. Para expor, usar `API_KEY`, proxy com rate limit e TLS.
 - A memória é global e o recall é por palavras. Qualquer dado que um usuário consiga fazer o sistema "aprender" é visível a outros; por isso só metadados estruturados são gravados.

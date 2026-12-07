@@ -90,3 +90,23 @@ class QueryTimeout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(READY, "duckdb ou warehouse ausente (rode o dbt build)")
+class AgentDatabaseIsRestricted(unittest.TestCase):
+    def test_agent_database_contains_only_fact_tables(self):
+        con = duckdb.connect(str(SETTINGS.warehouse_path), read_only=True)
+        try:
+            tables = {r[0] for r in con.execute("select table_name from duckdb_tables()").fetchall()}
+            views = con.execute("select count(*) from duckdb_views() where not internal").fetchone()[0]
+        finally:
+            con.close()
+        self.assertEqual(tables, {"fct_orders", "fct_order_items"})
+        self.assertEqual(views, 0)
+
+    def test_staging_tables_do_not_exist_for_the_agent(self):
+        from trusted_analytics.mcp_server.tools import AnalyticsTools
+
+        for table in ("stg_customers", "stg_orders", "olist_customers_dataset"):
+            res = AnalyticsTools().run_sql_readonly(f"select * from {table}")
+            self.assertIn("error", res, table)

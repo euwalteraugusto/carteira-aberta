@@ -73,6 +73,7 @@ python -m venv .venv
 cd dbt
 ..\.venv\Scripts\dbt.exe build --profiles-dir .
 cd ..
+.\.venv\Scripts\python.exe scripts\build_agent_db.py   # banco só com as tabelas de fatos, que o agente enxerga
 $env:LLM_PROVIDER = "demo"; $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m uvicorn --factory trusted_analytics.api.app:create_app --host 127.0.0.1 --port 8000
 ```
@@ -88,7 +89,7 @@ Em outro terminal:
 ### Com dados reais
 
 1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download; conta gratuita), coloque o `.zip` em `data/raw/` (apague antes os CSVs sintéticos) e rode `scripts\download_olist.py`.
-2. Refaça o `dbt build`.
+2. Refaça o `dbt build` e o `scripts\build_agent_db.py`.
 
 ### Medir um LLM real sem pagar
 
@@ -125,7 +126,7 @@ O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que
 - **Langfuse.** Só o caminho "desligado" é testado.
 - **CI no GitHub.** Os workflows existem, mas ainda não rodaram.
 
-**Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; sem allowlist de tabelas no SQL livre; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
+**Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
 
 ## Glossário
 

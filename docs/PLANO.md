@@ -23,9 +23,9 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 4. **Langfuse:** criar um projeto no plano gratuito, definir as chaves e validar os traces; enviar scores dos evals.
 5. **Redis real:** validar com um servidor (WSL, Docker ou serviço gerenciado) e avaliar um checkpointer persistente.
 6. **Busca semântica:** trocar o recall por palavras por embeddings (mem0 ou Redis Stack), o que também permitiria cache semântico.
-7. **Banco restrito para o agente:** expor apenas as tabelas de fatos (ver limites da ADR-0006).
+7. ~~Banco restrito para o agente~~ **Feito:** `agent.duckdb` só com as tabelas de fatos (ADR-0006).
 8. **Benchmark local:** comparar um modelo via Ollama com a API (ver ADR-0004).
-9. **Licença:** escolher a licença do repositório e confirmar a do dataset (CC BY-NC-SA 4.0, a confirmar).
+9. ~~Licença~~ **Feito:** código sob MIT; o dataset Olist é CC BY-NC-SA 4.0 (confirmado na página do Kaggle) e não é versionado.
 
 ## Custos
 
