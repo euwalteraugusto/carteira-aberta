@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Segredos
+.env
+*.key
+
+# Dados (nunca versionar os CSVs do Olist nem o warehouse gerado)
+data/raw/*
+data/warehouse/*
+!data/raw/.gitkeep
+!data/warehouse/.gitkeep
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
