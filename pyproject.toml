@@ -1,0 +1,35 @@
+[project]
+name = "trusted-analytics-agent"
+version = "0.1.0"
+description = "Agente de analytics multi-agente com semantic layer, guardrails, memória e evals."
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=1.0",
+    "pyyaml>=6.0",
+    "mcp>=1.2",
+]
+
+[project.optional-dependencies]
+dbt = ["dbt-core>=1.8", "dbt-duckdb>=1.8"]
+data = ["kaggle>=1.6"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+# Fases 2+ (agentes, memória, observabilidade) entram aqui quando forem implementadas:
+# agents = ["langgraph", "langchain-anthropic", "langchain-ollama", "langfuse", "redis", "mem0ai"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+trusted_analytics = ["semantic/*.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "scripts"]

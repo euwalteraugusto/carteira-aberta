@@ -1,0 +1,73 @@
+# Semantic layer: cada métrica é definida UMA vez aqui.
+# O agente consulta este catálogo e não improvisa fórmulas.
+version: 1
+
+tables:
+  fct_orders:
+    description: "Fato de pedidos. Grão: 1 linha por pedido."
+  fct_order_items:
+    description: "Fato de itens de pedido. Grão: 1 linha por item."
+
+metrics:
+  - name: revenue
+    label: "Receita"
+    description: "Soma do valor dos itens (sem frete) de pedidos não cancelados."
+    table: fct_orders
+    expression: "sum(items_value) filter (where is_canceled = 0)"
+    dimensions: [purchase_month, customer_state, order_status]
+
+  - name: orders_count
+    label: "Pedidos"
+    description: "Quantidade de pedidos (todos os status)."
+    table: fct_orders
+    expression: "count(*)"
+    dimensions: [purchase_month, customer_state, order_status]
+
+  - name: avg_ticket
+    label: "Ticket médio"
+    description: "Receita dividida pela quantidade de pedidos não cancelados."
+    table: fct_orders
+    expression: "sum(items_value) filter (where is_canceled = 0) / nullif(count(*) filter (where is_canceled = 0), 0)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: freight_total
+    label: "Frete total"
+    description: "Soma do frete de pedidos não cancelados."
+    table: fct_orders
+    expression: "sum(freight_value) filter (where is_canceled = 0)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: avg_delivery_days
+    label: "Prazo médio de entrega (dias)"
+    description: "Média de dias entre a compra e a entrega, apenas pedidos entregues."
+    table: fct_orders
+    expression: "avg(delivery_days)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: late_delivery_rate
+    label: "Taxa de atraso"
+    description: "Fração de pedidos entregues após a data estimada (entre os entregues)."
+    table: fct_orders
+    expression: "avg(is_late)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: cancel_rate
+    label: "Taxa de cancelamento"
+    description: "Fração de pedidos cancelados."
+    table: fct_orders
+    expression: "avg(is_canceled)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: avg_review_score
+    label: "Nota média de avaliação"
+    description: "Média das notas (1 a 5) dos pedidos avaliados."
+    table: fct_orders
+    expression: "avg(review_score)"
+    dimensions: [purchase_month, customer_state]
+
+  - name: category_revenue
+    label: "Receita por categoria"
+    description: "Soma do preço dos itens vendidos (sem frete), de pedidos não cancelados."
+    table: fct_order_items
+    expression: "sum(price) filter (where order_status <> 'canceled')"
+    dimensions: [product_category, seller_state, purchase_month, customer_state]

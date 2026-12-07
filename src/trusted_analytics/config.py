@@ -1,0 +1,24 @@
+"""Configuração lida de variáveis de ambiente (ver .env.example)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class Settings:
+    warehouse_path: Path
+    sql_max_rows: int
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        raw = Path(os.environ.get("WAREHOUSE_PATH", "data/warehouse/olist.duckdb"))
+        path = raw if raw.is_absolute() else REPO_ROOT / raw
+        return cls(
+            warehouse_path=path,
+            sql_max_rows=int(os.environ.get("SQL_MAX_ROWS", "500")),
+        )

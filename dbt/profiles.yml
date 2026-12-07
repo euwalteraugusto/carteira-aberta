@@ -1,0 +1,8 @@
+# Rode o dbt de dentro de dbt/:  dbt build --profiles-dir .
+olist_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/warehouse/olist.duckdb
+      threads: 2

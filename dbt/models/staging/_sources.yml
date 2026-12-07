@@ -1,0 +1,17 @@
+version: 2
+
+# Os CSVs ficam em data/raw/ (baixados por scripts/download_olist.py).
+# Caminhos relativos ao diretório dbt/, de onde o dbt deve ser executado.
+sources:
+  - name: olist
+    meta:
+      external_location: "read_csv('../data/raw/{identifier}.csv', header=true, auto_detect=true)"
+    tables:
+      - name: olist_orders_dataset
+      - name: olist_order_items_dataset
+      - name: olist_order_payments_dataset
+      - name: olist_order_reviews_dataset
+      - name: olist_customers_dataset
+      - name: olist_sellers_dataset
+      - name: olist_products_dataset
+      - name: product_category_name_translation

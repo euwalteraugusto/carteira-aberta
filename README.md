@@ -2,7 +2,15 @@
 
 > Um sistema multi-agente que responde perguntas de negócio em linguagem natural **com confiabilidade verificável**: semantic layer, validação, guardrails, memória, observabilidade e uma suíte de evals que roda no CI.
 
-**Status:** em planejamento (Fase 0). Nome provisório.
+**Status:** Fase 1 em andamento (dados, semantic layer e MCP server). Nome provisório.
+
+| Fase | Estado |
+|---|---|
+| 0 - Planejamento | concluída |
+| 1 - Dados e semantic layer | estrutura criada; falta rodar com os dados reais (ver abaixo) |
+| 2 - Agentes (LangGraph) | pendente |
+| 3 - Memória e guardrails | guardrail de SQL pronto; memória pendente |
+| 4 - Harness e observabilidade | pendente |
 
 ## Problema
 
@@ -55,6 +63,35 @@ flowchart LR
 | CI | GitHub Actions |
 
 Tudo open source. O único custo possível é a API do LLM (ver [plano](docs/PLANO.md#custos)).
+
+## Estrutura
+
+```
+src/trusted_analytics/
+  guardrails/    validação de SQL somente leitura
+  semantic/      catálogo de métricas (metrics.yml) e gerador de SQL
+  mcp_server/    tools MCP: list_metrics, describe_table, query_metric, run_sql_readonly
+dbt/             staging e marts sobre o Olist (DuckDB)
+scripts/         download do dataset
+tests/           testes unitários
+docs/            plano, arquitetura, diagramas e ADRs
+```
+
+## Começando (Fase 1)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dbt,data,dev]"
+.\.venv\Scripts\python.exe scripts\download_olist.py      # requer credenciais do Kaggle
+cd dbt
+..\.venv\Scripts\dbt.exe build --profiles-dir .           # gera data/warehouse/olist.duckdb
+cd ..
+.\.venv\Scripts\python.exe -m trusted_analytics.mcp_server.server
+```
+
+Testes (não precisam do warehouse): `$env:PYTHONPATH="src"; python -m unittest discover -s tests`
+
+> Os modelos dbt e o MCP server ainda não foram executados contra os dados reais. Os testes cobrem o guardrail de SQL e o catálogo de métricas.
 
 ## Documentação
 
