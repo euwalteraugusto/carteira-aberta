@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependências
-        run: pip install -e ".[dbt,agents,memory,dev]"
+        run: pip install -e ".[dbt,agents,memory,observability,dev]"
       - name: Lint
         run: ruff check src tests scripts
       - name: Dados sintéticos e dbt build
@@ -23,3 +23,10 @@ jobs:
           cd dbt && dbt build --profiles-dir .
       - name: Testes (unitários e de integração)
         run: python -m pytest -q
+      - name: Eval harness (gate de regressão)
+        run: python -m trusted_analytics.evals --provider scripted --min-accuracy 0.95
+      - name: Prova de que o gate funciona (regressão simulada deve falhar)
+        run: |
+          if python -m trusted_analytics.evals --provider scripted --degraded --min-accuracy 0.95; then
+            echo "O gate deveria ter falhado com a regressão simulada"; exit 1
+          fi

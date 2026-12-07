@@ -15,7 +15,8 @@ data = ["kaggle>=1.6"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
 agents = ["langgraph>=1.0", "langchain-core>=1.0", "langchain-anthropic>=1.0", "langchain-ollama>=1.0", "pydantic>=2.0"]
 memory = ["redis>=5.0", "fakeredis>=2.20"]
-# Fase 4 e UI entram aqui: langfuse, fastapi, streamlit
+observability = ["langfuse>=3.0"]
+# UI/API entram aqui: fastapi, streamlit
 
 [build-system]
 requires = ["setuptools>=68"]

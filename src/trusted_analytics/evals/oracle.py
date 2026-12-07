@@ -1,0 +1,50 @@
+"""Modo offline: um "modelo" roteirizado a partir do golden set.
+
+`good` simula um modelo correto; `degraded` simula uma regressão (prompt ruim/modelo pior).
+Serve para validar o próprio harness e o gate de regressão, NÃO mede qualidade de LLM real.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from ..testing import ScriptedLLM
+
+
+def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:
+    by_len = sorted(cases, key=lambda c: len(c["question"]), reverse=True)
+
+    def find(messages) -> dict:
+        text = messages[1][1]
+        for case in by_len:
+            if case["question"] in text:
+                return case
+        raise AssertionError(f"Pergunta fora do golden set: {text[:80]!r}")
+
+    def oracle(messages) -> dict:
+        return find(messages).get("oracle") or {"strategy": "sql", "sql": "select 1 as x"}
+
+    def planner(messages) -> str:
+        o = oracle(messages)
+        if o["strategy"] == "metric":
+            if degraded:  # regressão: escolhe sempre a métrica errada
+                return json.dumps({"strategy": "metric", "metric": "orders_count", "dimensions": []})
+            return json.dumps({"strategy": "metric", "metric": o["metric"],
+                               "dimensions": o.get("dimensions", [])})
+        return json.dumps({"strategy": "sql"})
+
+    def sql_agent(messages) -> str:
+        o = oracle(messages)
+        return json.dumps({"sql": "select 1 as x" if degraded else o.get("sql", "select 1 as x")})
+
+    def narrative(messages) -> str:
+        match = re.search(r"Linhas \(até \d+\): (.*)", messages[1][1])
+        rows = json.loads(match.group(1)) if match else []
+        first = ", ".join(str(c) for c in rows[0]) if rows else "sem dados"
+        return f"Resultado da consulta: {first}."
+
+    approve = json.dumps({"approved": True, "reason": "ok"})
+    return ScriptedLLM(
+        {"planner": planner, "sql_agent": sql_agent, "critic": approve, "narrative": narrative}
+    )
