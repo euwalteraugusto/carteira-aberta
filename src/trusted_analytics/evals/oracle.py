@@ -16,7 +16,7 @@ def _fmt(cell) -> str:
     if isinstance(cell, float):
         return f"{cell:.2f}"
     text = str(cell)
-    return text[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2} 00:00:00", text) else text
+    return text[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]00:00:00", text) else text
 
 
 def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:

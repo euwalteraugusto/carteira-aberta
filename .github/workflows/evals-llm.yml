@@ -1,0 +1,40 @@
+name: evals-llm
+
+# Manual: mede um LLM real contra o golden set (acurácia, custo, latência).
+# Exige o segredo ANTHROPIC_API_KEY no repositório (Settings > Secrets). Gera custo de API.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Modelo Anthropic (ex.: claude-haiku-5-5)"
+        default: "claude-haiku-5-5"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dbt,agents,memory,dev]"
+      - name: Dados sintéticos e dbt build
+        run: |
+          python scripts/generate_synthetic_olist.py
+          cd dbt && dbt build --profiles-dir .
+      - name: Eval com LLM real (informativo, não bloqueia)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ inputs.model }}
+        run: python -m trusted_analytics.evals --provider anthropic --min-accuracy 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports-llm
+          path: evals/reports/

@@ -1,8 +1,14 @@
-"""Baixa o dataset Olist (Kaggle) para data/raw/.
+"""Prepara o dataset Olist em data/raw/.
 
-Requisitos: `pip install -e .[data]` e credenciais do Kaggle
-(arquivo ~/.kaggle/kaggle.json ou variáveis KAGGLE_USERNAME/KAGGLE_KEY).
-Os CSVs NÃO são versionados (ver .gitignore e ADR-0003).
+Dois caminhos, nesta ordem:
+
+1. Manual, sem token: baixe o zip na página do dataset no Kaggle ("Brazilian E-Commerce Public
+   Dataset by Olist", botão Download), coloque o .zip dentro de data/raw/ e rode este script.
+   Ele extrai os CSVs.
+2. Automático: com credenciais do Kaggle (~/.kaggle/kaggle.json ou KAGGLE_USERNAME/KAGGLE_KEY)
+   e `pip install -e .[data]`, o script baixa sozinho.
+
+Os CSVs NÃO são versionados (ver .gitignore e ADR-0003). A tabela `geolocation` é ignorada.
 """
 
 from __future__ import annotations
@@ -26,38 +32,64 @@ EXPECTED = [
 ]
 
 
+def missing_files() -> list[str]:
+    return [f for f in EXPECTED if not (RAW_DIR / f).exists()]
+
+
+def extract_zips() -> int:
+    """Extrai qualquer .zip em data/raw/ (apenas arquivos .csv, sem caminhos internos)."""
+    count = 0
+    for zip_path in sorted(RAW_DIR.glob("*.zip")):
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.namelist():
+                name = Path(member).name  # ignora subpastas: evita gravar fora de data/raw
+                if name.endswith(".csv"):
+                    (RAW_DIR / name).write_bytes(zf.read(member))
+        zip_path.unlink()
+        count += 1
+    return count
+
+
 def main() -> int:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
-    missing = [f for f in EXPECTED if not (RAW_DIR / f).exists()]
-    if not missing:
-        print(f"Dados já presentes em {RAW_DIR}")
+    marker = RAW_DIR / "SYNTHETIC.txt"
+    if extract_zips() and marker.exists():
+        marker.unlink()  # os CSVs sintéticos foram sobrescritos pelos reais
+        print("Dados reais extraídos por cima dos sintéticos. Rode o dbt build novamente.")
+    if marker.exists():
+        print(
+            "data/raw contém dados SINTÉTICOS (SYNTHETIC.txt). Para usar o Olist real, coloque o "
+            "zip do Kaggle nesta pasta e rode o script de novo (ou apague a pasta e use o token).",
+            file=sys.stderr,
+        )
+        return 1
+    if not missing_files():
+        print(f"Dados prontos em {RAW_DIR}")
         return 0
 
-    print(f"Baixando {DATASET} para {RAW_DIR} ...")
+    print(f"Baixando {DATASET} pelo Kaggle ...")
     try:
         subprocess.run(
-            ["kaggle", "datasets", "download", "-d", DATASET, "-p", str(RAW_DIR)],
-            check=True,
+            ["kaggle", "datasets", "download", "-d", DATASET, "-p", str(RAW_DIR)], check=True
         )
     except FileNotFoundError:
-        print("CLI do Kaggle não encontrada. Rode: pip install -e .[data]", file=sys.stderr)
+        print(
+            "CLI do Kaggle não encontrada. Opções: (a) baixe o zip manualmente na página do "
+            f"dataset e coloque em {RAW_DIR}; ou (b) rode: pip install -e .[data]",
+            file=sys.stderr,
+        )
         return 1
     except subprocess.CalledProcessError:
         print(
-            "Falha no download. Confira suas credenciais do Kaggle e aceite os termos "
-            "do dataset na página dele.",
+            "Falha no download. Confira as credenciais do Kaggle e aceite os termos na página "
+            "do dataset, ou baixe o zip manualmente.",
             file=sys.stderr,
         )
         return 1
 
-    for zip_path in RAW_DIR.glob("*.zip"):
-        with zipfile.ZipFile(zip_path) as zf:
-            zf.extractall(RAW_DIR)
-        zip_path.unlink()
-
-    still_missing = [f for f in EXPECTED if not (RAW_DIR / f).exists()]
-    if still_missing:
-        print(f"Arquivos esperados não encontrados: {still_missing}", file=sys.stderr)
+    extract_zips()
+    if missing_files():
+        print(f"Arquivos esperados não encontrados: {missing_files()}", file=sys.stderr)
         return 1
     print("OK.")
     return 0

@@ -17,6 +17,9 @@ API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000")
 def api(method: str, path: str, payload: dict | None = None) -> dict:
     fn = httpx.post if method == "post" else httpx.get
     kwargs = {"json": payload} if payload is not None else {}
+    api_key = os.environ.get("API_KEY")
+    if api_key:
+        kwargs["headers"] = {"X-API-Key": api_key}
     resp = fn(f"{API_URL}{path}", timeout=180, **kwargs)
     resp.raise_for_status()
     return resp.json()

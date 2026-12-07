@@ -14,6 +14,7 @@ class Settings:
     warehouse_path: Path
     sql_max_rows: int
     sql_timeout_s: float = 15.0
+    sql_memory_limit: str = "1GB"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -23,4 +24,5 @@ class Settings:
             warehouse_path=path,
             sql_max_rows=int(os.environ.get("SQL_MAX_ROWS", "500")),
             sql_timeout_s=float(os.environ.get("SQL_TIMEOUT_SECONDS", "15")),
+            sql_memory_limit=os.environ.get("SQL_MEMORY_LIMIT", "1GB"),
         )

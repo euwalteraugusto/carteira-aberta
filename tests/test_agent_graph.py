@@ -133,7 +133,7 @@ class AgentGraphBehavior(unittest.TestCase):
         llm2 = ScriptedLLM({"planner": METRIC_PLAN, "narrative": "ok"})
         self.run_graph(llm2, memory=memory)
         planner_system = next(m for r, m in llm2.calls if r == "planner")[0][1]
-        self.assertIn("SQL validada", planner_system)
+        self.assertIn("a métrica revenue", planner_system)
 
 
 if __name__ == "__main__":

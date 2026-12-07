@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import uuid
 from typing import Any
 
@@ -42,6 +43,44 @@ def connect_redis(url: str | None):
         return None
 
 
+class ResilientMemory:
+    """Se o Redis cair no meio da execução, a memória deixa de ajudar mas não derruba a resposta."""
+
+    def __init__(self, inner: MemoryStore):
+        self.inner = inner
+
+    def recall(self, question: str, k: int = 3) -> list[str]:
+        try:
+            return self.inner.recall(question, k)
+        except Exception:
+            log.exception("Falha ao ler a memória; seguindo sem ela.")
+            return []
+
+    def remember(self, question: str, fact: str) -> None:
+        try:
+            self.inner.remember(question, fact)
+        except Exception:
+            log.exception("Falha ao gravar a memória; ignorando.")
+
+
+class ResilientCache:
+    def __init__(self, inner: AnswerCache):
+        self.inner = inner
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        try:
+            return self.inner.get(key)
+        except Exception:
+            log.exception("Falha ao ler o cache; tratando como miss.")
+            return None
+
+    def set(self, key: str, value: dict[str, Any]) -> None:
+        try:
+            self.inner.set(key, value)
+        except Exception:
+            log.exception("Falha ao gravar o cache; ignorando.")
+
+
 class AgentService:
     def __init__(
         self,
@@ -57,10 +96,12 @@ class AgentService:
         self.backend = backend
         self.settings = settings or Settings.from_env()
         self.tools = tools or AnalyticsTools(self.settings)
-        self.memory = memory or InMemoryStore()
-        self.cache = cache or InMemoryAnswerCache()
+        self.memory = ResilientMemory(memory or InMemoryStore())
+        self.cache = ResilientCache(cache or InMemoryAnswerCache())
         self.graph = build_graph(llm, self.tools, self.memory)
         self.graph_hitl = build_graph(llm, self.tools, self.memory, require_sql_approval=True)
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
         # modo demo: só perguntas do golden set (comparação normalizada -> pergunta canônica)
         self._demo_questions = (
             {normalize_question(c["question"]): c["question"]
@@ -91,6 +132,16 @@ class AgentService:
         callbacks = langfuse_callbacks()
         return {"callbacks": callbacks} if callbacks else None
 
+    def _thread_lock(self, thread_id: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._locks.setdefault(thread_id, threading.Lock())
+
+    def _forget(self, thread_id: str) -> None:
+        """Libera o estado de uma execução concluída (o InMemorySaver nunca esquece sozinho)."""
+        self.graph_hitl.checkpointer.delete_thread(thread_id)
+        with self._locks_guard:
+            self._locks.pop(thread_id, None)
+
     def ask(self, question: str, require_approval: bool = False) -> dict[str, Any]:
         if self._demo_questions is not None:
             canonical = self._demo_questions.get(normalize_question(question))
@@ -99,16 +150,27 @@ class AgentService:
             elif not looks_like_injection(question):  # o guardrail de entrada ainda responde
                 return self._unsupported(question)
         if require_approval:
-            return run_question(self.graph_hitl, question, config=self._config())
+            result = run_question(self.graph_hitl, question, config=self._config())
+            if result["status"] != "pending_approval":
+                self._forget(result["thread_id"])
+            return result
         return run_question_cached(
-            self.graph, self.cache, question, self.settings, config=self._config()
+            self.graph, self.cache, question, self.settings,
+            version_extra=self.provider, config=self._config(),
         )
 
     def approve(self, thread_id: str, approve: bool) -> dict[str, Any]:
         cfg = {"configurable": {"thread_id": thread_id}}
-        if not self.graph_hitl.get_state(cfg).next:
-            raise KeyError(thread_id)
-        return resume_question(self.graph_hitl, thread_id, approve, config=self._config())
+        with self._thread_lock(thread_id):  # duas aprovações simultâneas não reexecutam o grafo
+            # get_state em thread desconhecida criaria uma entrada vazia no InMemorySaver
+            # (vazamento por thread_id aleatório); por isso a checagem de existência vem antes.
+            known = thread_id in self.graph_hitl.checkpointer.storage
+            if not known or not self.graph_hitl.get_state(cfg).next:
+                raise KeyError(thread_id)
+            result = resume_question(self.graph_hitl, thread_id, approve, config=self._config())
+            if result["status"] != "pending_approval":
+                self._forget(thread_id)
+            return result
 
     def _unsupported(self, question: str) -> dict[str, Any]:
         return {

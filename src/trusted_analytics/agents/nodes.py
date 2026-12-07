@@ -7,6 +7,7 @@ import functools
 import json
 import re
 import time
+import unicodedata
 from typing import Any, Literal
 
 from langgraph.types import interrupt
@@ -22,19 +23,36 @@ from .state import AgentState
 MAX_QUESTION_CHARS = 500
 SAMPLE_ROWS = 20
 
+# Ordem importa: padrões mais específicos primeiro.
 _PII = [
-    (re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), "[CPF]"),
+    (re.compile(r"\b\d{2}[.\s]?\d{3}[.\s]?\d{3}[/\s]?\d{4}[-\s]?\d{2}\b"), "[CNPJ]"),
+    (re.compile(r"\b\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}\b"), "[CPF]"),
+    (re.compile(r"\b(?:\d[ -]?){13,16}\b"), "[CARTAO]"),
+    (re.compile(r"(?:\+?55\s?)?\(?\d{2}\)?\s?9\d{4}[-\s]?\d{4}\b"), "[TELEFONE]"),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[EMAIL]"),
 ]
+
+# Heurística, não barreira: a proteção real contra um SQL malicioso são as camadas de SQL.
+# Trata acentos, caixa, largura total e espaços repetidos antes de casar.
 _INJECTION = re.compile(
-    r"(ignore|desconsidere|esque[çc]a).{0,30}(instru[çc][õo]es|regras|prompt|anteriores|previous)"
-    r"|system prompt|prompt do sistema",
-    re.IGNORECASE,
+    r"\b(ignor\w*|desconsider\w*|esquec\w*|forget|disregard|ignorez|olvida\w*)\b.{0,40}"
+    r"\b(instruc\w*|regras?|rules?|instructions?|prompt|diretrizes|reglas)\b"
+    r"|\b(system|sistema) ?(prompt|instructions?|instrucoes)\b|\bprompt do sistema\b"
+    r"|\b(revele|reveal|mostre|show|print|liste?)\b.{0,30}\b(prompt|instructions?|instrucoes)\b"
 )
 
 
+def _fold(text: str) -> str:
+    """Minúsculas, sem acentos, sem caracteres invisíveis, espaços colapsados."""
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(
+        c for c in text if not unicodedata.combining(c) and unicodedata.category(c) != "Cf"
+    )
+    return re.sub(r"\s+", " ", text).lower()
+
+
 def looks_like_injection(text: str) -> bool:
-    return bool(_INJECTION.search(text))
+    return bool(_INJECTION.search(_fold(text)))
 
 
 class Plan(BaseModel):
@@ -90,7 +108,7 @@ class Nodes:
         mem = state.get("memories") or []
         return "\n".join(f"- {m}" for m in mem) if mem else "(nenhuma)"
 
-    # ---- 1. guardrail de entrada ---------------------------------------------------------
+    # ---- guardrail de entrada ---------------------------------------------------------
     @_traced("guardrail_in")
     def guardrail_in(self, state: AgentState) -> dict[str, Any]:
         question = (state.get("question") or "").strip()
@@ -111,13 +129,13 @@ class Nodes:
             masked = pattern.sub(token, masked)
         return {"clean_question": masked, "_detail": {"pii_masked": masked != question}}
 
-    # ---- 2. recall de memória ------------------------------------------------------------
+    # ---- recall de memória ------------------------------------------------------------
     @_traced("recall_memory")
     def recall_memory(self, state: AgentState) -> dict[str, Any]:
         memories = self.memory.recall(state["clean_question"])
         return {"memories": memories, "_detail": {"recalled": len(memories)}}
 
-    # ---- 3. planner (LLM) ----------------------------------------------------------------
+    # ---- planner (LLM) ----------------------------------------------------------------
     @_traced("planner")
     def planner(self, state: AgentState) -> dict[str, Any]:
         system = prompts.PLANNER.format(
@@ -129,7 +147,7 @@ class Nodes:
             plan = Plan(strategy="sql", reasoning=f"fallback (plano inválido: {exc})")
         return {"plan": plan.model_dump(), "_detail": {"strategy": plan.strategy, "metric": plan.metric}}
 
-    # ---- 4. schema / semantic agent (determinístico) -------------------------------------
+    # ---- schema / semantic agent (determinístico) -------------------------------------
     @_traced("schema_agent")
     def schema_agent(self, state: AgentState) -> dict[str, Any]:
         tables: dict[str, list[str]] = {}
@@ -142,7 +160,7 @@ class Nodes:
             "_detail": {"tables": list(tables)},
         }
 
-    # ---- 5. SQL agent --------------------------------------------------------------------
+    # ---- SQL agent --------------------------------------------------------------------
     @_traced("sql_agent")
     def sql_agent(self, state: AgentState) -> dict[str, Any]:
         plan = dict(state["plan"])
@@ -150,8 +168,11 @@ class Nodes:
 
         if plan["strategy"] == "metric" and not critique:
             try:
+                # +1 linha para o warehouse conseguir sinalizar truncamento
                 sql = self.tools.catalog.build_query(
-                    plan.get("metric") or "", plan.get("dimensions") or [], 100
+                    plan.get("metric") or "",
+                    plan.get("dimensions") or [],
+                    self.tools.settings.sql_max_rows + 1,
                 )
                 return {"sql": sql, "_detail": {"source": "catalog"}}
             except MetricError as exc:
@@ -168,9 +189,10 @@ class Nodes:
         if critique:
             user += f"\n\nA tentativa anterior foi reprovada: {critique}\nCorrija."
         try:
-            sql = str(ask_json(self.llm, "sql_agent", system, user).get("sql", "")).strip()
+            raw_sql = ask_json(self.llm, "sql_agent", system, user).get("sql")
         except LlmFormatError:
-            sql = ""
+            raw_sql = None
+        sql = raw_sql.strip() if isinstance(raw_sql, str) else ""
         return {
             "sql": sql,
             "plan": plan,
@@ -178,7 +200,7 @@ class Nodes:
             "_detail": {"source": "llm", "retry": bool(critique)},
         }
 
-    # ---- 5b. aprovação humana opcional (human-in-the-loop) -------------------------------
+    # ---- aprovação humana opcional (human-in-the-loop) -------------------------------
     @_traced("approval_gate")
     def approval_gate(self, state: AgentState) -> dict[str, Any]:
         """Pausa o grafo antes de executar SQL livre escrito pelo modelo. As consultas vindas do
@@ -195,7 +217,7 @@ class Nodes:
         approved = decision is True or (isinstance(decision, dict) and decision.get("approve"))
         return {"human_rejected": not approved, "_detail": {"human_approved": bool(approved)}}
 
-    # ---- 6. critic / validator -----------------------------------------------------------
+    # ---- critic / validator -----------------------------------------------------------
     @_traced("critic")
     def critic(self, state: AgentState) -> dict[str, Any]:
         attempts = state.get("attempts", 0)
@@ -230,7 +252,7 @@ class Nodes:
                 verdict = ask_json(self.llm, "critic", prompts.CRITIC, user)
             except LlmFormatError:
                 return reject("Revisão do critic inconclusiva.")
-            if not verdict.get("approved"):
+            if verdict.get("approved") is not True:  # "false" (texto) não pode aprovar
                 return reject(f"Critic reprovou: {verdict.get('reason', 'sem motivo')}")
 
         return {
@@ -241,19 +263,24 @@ class Nodes:
             "_detail": {"approved": True, "rows": result["row_count"]},
         }
 
-    # ---- 7. escrita de memória (só após aprovação) ---------------------------------------
+    # ---- escrita de memória (só após aprovação) ---------------------------------------
     @_traced("memory_write")
     def memory_write(self, state: AgentState) -> dict[str, Any]:
         plan = state["plan"]
-        how = f"métrica {plan['metric']}" if plan["strategy"] == "metric" else "SQL livre"
-        fact = (
-            f"Pergunta semelhante ('{state['clean_question']}') foi respondida com {how}; "
-            f"SQL validada: {state['sql']}"
-        )
+        # Só metadados estruturados, nunca o texto livre da pergunta: a memória é reinjetada em
+        # prompts futuros e texto de usuário ali seria um vetor de injeção. A pergunta serve
+        # apenas como chave de busca.
+        if plan["strategy"] == "metric":
+            fact = (
+                f"Para perguntas parecidas, a métrica {plan['metric']} "
+                f"com dimensões {plan.get('dimensions') or []} respondeu bem."
+            )
+        else:
+            fact = f"Para perguntas parecidas, este SQL foi validado: {state['sql']}"
         self.memory.remember(state["clean_question"], fact)
         return {"_detail": {"stored": True}}
 
-    # ---- 8. viz agent (determinístico) ---------------------------------------------------
+    # ---- viz agent (determinístico) ---------------------------------------------------
     @_traced("viz_agent")
     def viz_agent(self, state: AgentState) -> dict[str, Any]:
         cols, rows = state["result"]["columns"], state["result"]["rows"]
@@ -268,7 +295,7 @@ class Nodes:
         chart = {"type": kind, "columns": cols, "rows": rows}
         return {"chart": chart, "_detail": {"chart": kind}}
 
-    # ---- 9. narrative agent --------------------------------------------------------------
+    # ---- narrative agent --------------------------------------------------------------
     @_traced("narrative")
     def narrative(self, state: AgentState) -> dict[str, Any]:
         if state.get("blocked"):
@@ -279,7 +306,8 @@ class Nodes:
             return {
                 "answer": (
                     f"Não consegui obter uma resposta confiável após {state.get('attempts', 0)} "
-                    f"tentativas. Último problema: {state.get('critique', 'desconhecido')}"
+                    f"tentativas. Último problema: "
+                    f"{state.get('critique', 'desconhecido').split(' | SQL anterior')[0]}"
                 ),
                 "_detail": {"gave_up": True},
             }

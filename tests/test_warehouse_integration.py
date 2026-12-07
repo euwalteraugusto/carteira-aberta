@@ -6,7 +6,7 @@ import unittest
 try:
     import duckdb
 
-    from trusted_analytics.config import Settings
+    from trusted_analytics.config import REPO_ROOT, Settings
     from trusted_analytics.guardrails import SqlGuardError
     from trusted_analytics.mcp_server import warehouse
     from trusted_analytics.semantic import Catalog
@@ -60,7 +60,7 @@ class WarehouseIntegration(unittest.TestCase):
             with self.assertRaises(duckdb.Error):
                 con.execute("create table hack as select 1")
             with self.assertRaises(duckdb.Error):
-                con.execute("select * from read_csv('data/raw/olist_orders_dataset.csv')")
+                con.execute(f"select * from read_csv('{REPO_ROOT / 'data' / 'raw' / 'olist_orders_dataset.csv'}')")
         finally:
             con.close()
 

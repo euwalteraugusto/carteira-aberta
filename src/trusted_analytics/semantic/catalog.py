@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,3 +79,8 @@ class Catalog:
             f"select {select_dims}{metric.expression} as {metric.name} "
             f"from {metric.table}{group_by} limit {limit}"
         )
+
+
+def catalog_fingerprint(path: Path = DEFAULT_PATH) -> str:
+    """Hash curto do catálogo: muda quando uma fórmula muda (invalida o cache de respostas)."""
+    return hashlib.sha1(path.read_bytes()).hexdigest()[:12]

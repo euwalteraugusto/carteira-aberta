@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any
 
@@ -13,6 +14,10 @@ from ..mcp_server.tools import AnalyticsTools
 from ..memory import InMemoryStore, MemoryStore
 from .nodes import Nodes, route_after_approval, route_after_critic, route_after_guardrail
 from .state import AgentState
+
+log = logging.getLogger(__name__)
+
+INTERNAL_ERROR = "Ocorreu um erro interno ao processar a pergunta. Tente novamente em instantes."
 
 
 def build_graph(
@@ -62,7 +67,9 @@ def build_graph(
 def _summarize(state: dict[str, Any], question: str, thread_id: str) -> dict[str, Any]:
     result = state.get("result") or {}
     interrupts = state.get("__interrupt__")
-    if interrupts:
+    if state.get("error"):
+        status = "error"
+    elif interrupts:
         status = "pending_approval"
     elif state.get("blocked"):
         status = "blocked"
@@ -98,11 +105,15 @@ def run_question(
     Cada pergunta usa um thread_id novo por padrão (o estado não vaza entre perguntas)."""
     thread_id = thread_id or uuid.uuid4().hex
     cfg = {"configurable": {"thread_id": thread_id}, **(config or {})}
-    state = graph.invoke(
-        {"question": question, "attempts": 0, "approved": False, "gave_up": False,
-         "human_rejected": False, "critique": "", "blocked": "", "trace": []},
-        cfg,
-    )
+    try:
+        state = graph.invoke(
+            {"question": question, "attempts": 0, "approved": False, "gave_up": False,
+             "human_rejected": False, "critique": "", "blocked": "", "trace": []},
+            cfg,
+        )
+    except Exception:
+        log.exception("Falha ao executar o grafo")
+        state = {"question": question, "answer": INTERNAL_ERROR, "error": True}
     return _summarize(state, question, thread_id)
 
 
@@ -111,5 +122,9 @@ def resume_question(
 ) -> dict[str, Any]:
     """Retoma uma execução pausada no portão de aprovação."""
     cfg = {"configurable": {"thread_id": thread_id}, **(config or {})}
-    state = graph.invoke(Command(resume=bool(approve)), cfg)
+    try:
+        state = graph.invoke(Command(resume=bool(approve)), cfg)
+    except Exception:
+        log.exception("Falha ao retomar o grafo")
+        state = {"answer": INTERNAL_ERROR, "error": True}
     return _summarize(state, state.get("question", ""), thread_id)

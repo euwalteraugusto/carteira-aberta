@@ -1,6 +1,6 @@
 """Interface de memória e implementação simples em processo.
 
-Implementações mais completas (Redis, mem0) entram na Etapa 5 e seguem o mesmo protocolo.
+A implementação em Redis (redis_store.py) segue o mesmo protocolo; mem0 é evolução planejada.
 """
 
 from __future__ import annotations

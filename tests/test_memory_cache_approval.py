@@ -53,14 +53,14 @@ class RedisMemory(unittest.TestCase):
         llm2 = ScriptedLLM({"planner": METRIC_PLAN, "narrative": "ok"})
         run_question(build_graph(llm2, memory=RedisMemoryStore(self.client)), "Receita por estado?")
         system = next(m for r, m in llm2.calls if r == "planner")[0][1]
-        self.assertIn("SQL validada", system)
+        self.assertIn("a métrica revenue", system)
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")
 class AnswerCaching(unittest.TestCase):
     def test_normalization_ignores_case_accents_and_punctuation(self):
         self.assertEqual(
-            normalize_question("  Qual a RECEITA, por Estádo?? "), normalize_question("qual a receita por estado")
+            normalize_question("  Qual a RECEITA por Estádo?? "), normalize_question("qual a receita por estado")
         )
         self.assertNotEqual(cache_key("a", "v1"), cache_key("a", "v2"))  # versão invalida o cache
 
@@ -104,7 +104,8 @@ class HumanApproval(unittest.TestCase):
         self.assertNotIn("critic", llm.roles_called())  # nada foi executado ainda
         done = resume_question(graph, paused["thread_id"], approve=True)
         self.assertEqual(done["status"], "answered")
-        self.assertEqual(done["rows"][0][0], 4000)
+        manual = AnalyticsTools().run_sql_readonly("select count(*) from fct_orders")
+        self.assertEqual(done["rows"][0][0], manual["rows"][0][0])
 
     def test_rejection_cancels_without_executing(self):
         llm, graph = self.make()

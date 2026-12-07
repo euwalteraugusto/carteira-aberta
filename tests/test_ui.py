@@ -17,7 +17,7 @@ except ModuleNotFoundError:
 
 UI = str(REPO_ROOT / "ui" / "streamlit_app.py") if READY else ""
 METRIC_Q = "Qual a receita por estado do cliente?"
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita?"
+FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")

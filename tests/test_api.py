@@ -14,7 +14,7 @@ try:
 except ModuleNotFoundError:
     READY = False
 
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita?"
+FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
 METRIC_Q = "Qual a receita por estado do cliente?"
 
 
@@ -22,7 +22,6 @@ METRIC_Q = "Qual a receita por estado do cliente?"
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.service = AgentService(build_oracle_llm(load_golden()), provider="demo")
-        app_module._service.cache_clear()
         patcher = mock.patch.object(app_module, "_service", return_value=self.service)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -73,7 +72,8 @@ class ApiTests(unittest.TestCase):
         with mock.patch.object(app_module, "_service", side_effect=RuntimeError("sem credencial")):
             resp = TestClient(app_module.create_app()).post("/ask", json={"question": "oi"})
         self.assertEqual(resp.status_code, 503)
-        self.assertIn("sem credencial", resp.json()["detail"])
+        self.assertIn("indisponível", resp.json()["detail"])
+        self.assertNotIn("sem credencial", resp.json()["detail"])  # detalhe interno não vaza
 
 
 if __name__ == "__main__":

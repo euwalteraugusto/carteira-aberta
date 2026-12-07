@@ -1,20 +1,22 @@
 # Trusted Analytics Agent
 
-> Um sistema multi-agente que responde perguntas de negócio em linguagem natural **com confiabilidade verificável**: semantic layer, validação com execução somente leitura, guardrails, memória, aprovação humana opcional e um eval harness que bloqueia regressões no CI.
+> Um sistema multi-agente que responde perguntas de negócio em linguagem natural com **confiabilidade por construção**: métricas oficiais, SQL validado e executado em modo somente leitura, guardrails em camadas, memória, aprovação humana opcional e um harness de avaliação que bloqueia regressões no CI.
 
-Nome provisório. Construído sobre o dataset público Olist (e-commerce brasileiro).
+Nome provisório. Construído sobre o dataset público Olist (e-commerce brasileiro). Projeto de portfólio e aprendizado, desenvolvido em colaboração com o Claude Code; as decisões de arquitetura estão registradas nas [ADRs](docs/adr/).
 
 ## Problema
 
-"Text-to-SQL" é fácil de demonstrar e difícil de confiar. Modelos erram joins, inventam colunas, calculam a mesma métrica de formas diferentes a cada pergunta, e ninguém mede isso. Este projeto trata o agente como um **sistema de produção**: toda resposta passa por validação, é rastreada, tem custo medido e é avaliada contra um conjunto de perguntas de referência.
+"Text-to-SQL" é fácil de demonstrar e difícil de confiar. Modelos erram joins, inventam colunas, calculam a mesma métrica de formas diferentes a cada pergunta, e ninguém mede isso. Este projeto trata o agente como um sistema de produção: cada resposta passa por validação, é rastreada e é avaliada contra um conjunto de perguntas de referência.
+
+> **Estado honesto:** a confiabilidade foi demonstrada com um LLM roteirizado e dados sintéticos. A acurácia com um modelo real ainda não foi medida (veja [O que foi verificado](#o-que-foi-verificado-e-o-que-não-foi)).
 
 ## Arquitetura
 
-O diagrama completo, por camadas, está em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw) (abra em excalidraw.com e exporte como PNG para usar em posts). A versão em texto, abaixo, renderiza direto no GitHub.
+O diagrama completo, por camadas, está em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw) (abra em excalidraw.com e exporte como PNG). A versão em texto:
 
 ```mermaid
 flowchart LR
-    UI[Streamlit] --> API[FastAPI]
+    UI[Streamlit] --> API[FastAPI<br/>cache de respostas]
     API --> G
 
     subgraph G[LangGraph - 10 nós]
@@ -29,31 +31,38 @@ flowchart LR
         CR -- aprovado --> MW[8 Escrita de memória]
         MW --> VZ[9 Viz agent]
         VZ --> NA[10 Narrative agent]
+        GI -. bloqueado .-> NA
+        AP -. rejeitado .-> NA
+        CR -. 3 falhas .-> NA
     end
 
-    G <-->|tools| MCP[MCP Server<br/>read-only + catálogo de métricas]
-    MCP --> DW[(DuckDB<br/>modelos dbt)]
-    G <--> R[(Redis<br/>memória + cache)]
+    G --> T[AnalyticsTools<br/>catálogo + SQL read-only]
+    T --> DW[(DuckDB<br/>modelos dbt)]
+    MCP[MCP Server<br/>clientes externos] --> T
+    G <--> R[(Redis ou memória<br/>memória de longo prazo)]
+    API <--> R
     G -. traces .-> LF[Langfuse opcional]
     EV[Eval harness] -->|executa o grafo| G
     CI[GitHub Actions] --> EV
 ```
 
+O grafo chama `AnalyticsTools` diretamente, em processo. O **MCP server** expõe as mesmas ferramentas a clientes externos (por exemplo um assistente de IA), mas não está no caminho do agente.
+
 ### O que torna o agente confiável
 
 | Mecanismo | Como funciona |
 |---|---|
-| **Semantic layer** | 9 métricas definidas uma vez em YAML. O planner prefere métrica do catálogo; o SQL é gerado de forma determinística, sem LLM. |
+| **Semantic layer** | 9 métricas definidas uma vez em YAML. O planner prefere métrica do catálogo; o SQL dela é gerado de forma determinística, sem LLM. |
 | **Critic que executa** | Cada SQL roda em modo somente leitura antes de virar resposta. Erro, resultado vazio ou revisão semântica reprovada voltam ao SQL agent com o motivo (máx. 3 tentativas). |
-| **Defesa em duas camadas** | Guardrail de SQL (só `SELECT`/`WITH`, uma instrução, sem leitura de arquivos) **e** DuckDB em modo read-only sem acesso externo, com timeout e limite de linhas. |
-| **Guardrail de entrada** | Barra injeção de prompt, perguntas vazias ou longas, e mascara CPF/e-mail antes de qualquer LLM. |
-| **Memória só após aprovação** | Só respostas validadas viram memória, evitando memorizar erros. |
+| **Defesa em camadas para SQL** | Guardrail textual, parser do DuckDB (exatamente um SELECT) e banco somente leitura, sem acesso externo, com limite de memória, timeout e limite de linhas. Detalhes e limites na [ADR-0006](docs/adr/0006-seguranca-em-camadas.md). |
+| **Guardrail de entrada** | Heurística contra injeção de prompt, limite de tamanho e mascaramento de CPF, CNPJ, telefone, cartão e e-mail antes de qualquer LLM. É uma heurística, não uma barreira. |
+| **Memória só após aprovação** | Só metadados de respostas validadas são memorizados (nunca o texto livre da pergunta). |
 | **Aprovação humana** | Com `require_approval`, SQL livre escrito pelo modelo pausa (`interrupt` do LangGraph) até um humano aprovar. Métricas do catálogo não pausam. |
-| **Eval harness** | Golden set com SQL de referência executado ao vivo; mede acurácia de execução, segurança, grounding, latência, tentativas e tokens. O CI falha se a acurácia cair. |
+| **Eval harness** | Golden set de 23 casos com SQL de referência executado ao vivo; mede acurácia de execução, segurança, grounding, latência, tentativas e tokens. |
 
 ## Começando
 
-### Modo demo (sem chave de API, sem Docker)
+### Modo demo (sem chave de API e sem Docker)
 
 O modo demo usa um "modelo" roteirizado que só responde às perguntas de exemplo. Serve para ver o sistema inteiro funcionando.
 
@@ -65,7 +74,7 @@ cd dbt
 ..\.venv\Scripts\dbt.exe build --profiles-dir .
 cd ..
 $env:LLM_PROVIDER = "demo"; $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m uvicorn --factory trusted_analytics.api.app:create_app --port 8000
+.\.venv\Scripts\python.exe -m uvicorn --factory trusted_analytics.api.app:create_app --host 127.0.0.1 --port 8000
 ```
 
 Em outro terminal:
@@ -78,35 +87,50 @@ Em outro terminal:
 
 ### Com dados reais e LLM real
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[data]"
-.\.venv\Scripts\python.exe scripts\download_olist.py      # requer credenciais do Kaggle
-# refaça o dbt build; depois:
-$env:LLM_PROVIDER = "anthropic"; $env:ANTHROPIC_API_KEY = "..."   # ou LLM_PROVIDER=ollama e OLLAMA_MODEL
-.\.venv\Scripts\python.exe -m trusted_analytics.evals --provider anthropic
-```
+1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download), coloque o `.zip` em `data/raw/` (apague antes os CSVs sintéticos) e rode `scripts\download_olist.py`. Com token do Kaggle e `pip install -e ".[data]"`, o script também baixa sozinho.
+2. Refaça o `dbt build`.
+3. Copie `.env.example` para `.env` e defina `LLM_PROVIDER=anthropic` e `ANTHROPIC_API_KEY` (ou `LLM_PROVIDER=ollama` e `OLLAMA_MODEL`).
+4. Meça o modelo: `python -m trusted_analytics.evals --provider anthropic`.
 
 ### Testes e evals
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q                                          # 76 testes
-.\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted          # gate offline (100%)
+.\.venv\Scripts\python.exe -m pytest -q                                              # 114 testes
+.\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted              # regressão do pipeline (100%)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (falha, código 1)
 ```
 
+O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que o **pipeline** (catálogo, guardrails, executor, comparador) não regrediu, e que o gate consegue falhar. **Não mede a qualidade de um LLM.** Para isso há o workflow manual `evals-llm`, que usa um modelo real.
+
 ## O que foi verificado e o que não foi
 
-**Verificado (testes automatizados e execução):** pipeline dbt sobre dados sintéticos; catálogo de métricas contra o DuckDB; guardrails (incluindo escrita e `read_csv` recusados pelo próprio banco); grafo completo com retentativa, desistência, injeção, PII, memória, cache e aprovação humana; eval harness com detecção de regressão; API HTTP; interface Streamlit exercitada de ponta a ponta e vista no navegador.
+**Verificado:** pipeline dbt sobre dados sintéticos; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; API; interface Streamlit exercitada de ponta a ponta.
 
-**Ainda não verificado:**
-- **Qualidade com um LLM real.** Os testes usam um LLM roteirizado e determinístico. A acurácia com Claude ou Ollama ainda precisa ser medida com o harness (e o golden set deve crescer de 16 para 40-60 casos).
+**Não verificado:**
+- **Qualidade com LLM real.** Os testes usam um LLM roteirizado. A acurácia com Claude ou Ollama ainda precisa ser medida, e o golden set deve crescer.
 - **Dados reais do Olist.** Os modelos dbt foram validados só com dados sintéticos de mesmo esquema.
-- **Redis de verdade.** Testado com `fakeredis`; o fallback em memória é o que roda sem servidor.
-- **Langfuse.** A integração é opcional e só o caminho "desligado" é testado; falta rodar com chaves reais.
-- **CI no GitHub.** O workflow existe, mas o repositório ainda não foi publicado.
+- **Redis de verdade.** Testado com `fakeredis`; sem servidor, o sistema usa memória em processo.
+- **Langfuse.** Só o caminho "desligado" é testado.
+- **CI no GitHub.** Os workflows existem, mas ainda não rodaram.
 
-**Limites conhecidos:** o recall de memória e o cache usam correspondência por palavras, não embeddings (ver [ADR-0005](docs/adr/0005-memoria-redis-e-cache.md)); o checkpointer do LangGraph é em memória do processo; mem0 é evolução planejada.
+**Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; sem allowlist de tabelas no SQL livre; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
+
+## Glossário
+
+- **Semantic layer:** catálogo onde cada métrica de negócio é definida uma única vez. O agente usa a definição oficial em vez de improvisar a fórmula.
+- **Critic:** nó que valida o SQL do agente executando-o em modo somente leitura antes de aprovar.
+- **Guardrail:** regra que impede uma ação perigosa (aqui, de entrada e de SQL).
+- **Human-in-the-loop (`interrupt`):** o grafo pausa e espera um humano aprovar.
+- **Checkpointer:** guarda o estado do grafo para retomar uma execução pausada.
+- **Grounding:** checagem de que os números citados na resposta vêm do resultado da consulta.
+- **Golden set:** perguntas de referência com a resposta correta conhecida, usadas para medir o agente.
+- **Gate:** verificação do CI que reprova a mudança se a acurácia cair.
+- **MCP (Model Context Protocol):** protocolo aberto para expor ferramentas a assistentes de IA.
+
+## Convenções
+
+Código, nomes de nós e chaves de estado em inglês; mensagens ao usuário, prompts e documentação em português.
 
 ## Estrutura
 
@@ -115,7 +139,7 @@ src/trusted_analytics/
   agents/        grafo LangGraph, nós, prompts, LLM, cache
   guardrails/    validação de SQL somente leitura
   semantic/      catálogo de métricas (metrics.yml) e gerador de SQL
-  mcp_server/    tools (AnalyticsTools) e MCP server
+  mcp_server/    AnalyticsTools (ferramentas) e MCP server
   memory/        memória em processo e em Redis
   evals/         harness, scoring, modo offline
   api/           FastAPI e serviço de aplicação
@@ -123,7 +147,7 @@ ui/              interface Streamlit
 dbt/             staging e marts sobre o Olist (DuckDB)
 evals/           golden set e relatórios
 scripts/         download do Olist e gerador sintético
-tests/           76 testes
+tests/           114 testes (inclui regressões da auditoria)
 docs/            plano, arquitetura, diagrama e ADRs
 ```
 
@@ -132,16 +156,16 @@ docs/            plano, arquitetura, diagrama e ADRs
 | Camada | Ferramenta |
 |---|---|
 | Orquestração | LangGraph |
-| LLM | Camada de abstração: Claude (`langchain-anthropic`), Ollama (`langchain-ollama`), demo ([ADR-0004](docs/adr/0004-llm-provider-ollama.md)) |
-| Ferramentas | MCP server (`mcp` 2.x) |
+| LLM | Claude (`langchain-anthropic`), Ollama (`langchain-ollama`) ou demo ([ADR-0004](docs/adr/0004-llm-provider-ollama.md)) |
+| Ferramentas | `AnalyticsTools` em processo; MCP server (`mcp` 2.x) para clientes externos |
 | Dados | dbt-core + DuckDB, dataset Olist ([ADR-0003](docs/adr/0003-escolha-do-dataset.md)) |
-| Memória e cache | Redis (fallback em processo) |
-| Observabilidade | Langfuse (opcional) |
+| Memória e cache | Redis, com fallback em processo |
+| Observabilidade | trace próprio por execução; Langfuse opcional |
 | API / UI | FastAPI / Streamlit |
 | Qualidade | pytest, ruff, golden set, GitHub Actions |
 
 ## Documentação
 
-- [Plano e fases](docs/PLANO.md)
+- [Roadmap e estado](docs/PLANO.md)
 - [Guia de arquitetura e diagramas](docs/ARQUITETURA.md)
 - [Decisões (ADRs)](docs/adr/)

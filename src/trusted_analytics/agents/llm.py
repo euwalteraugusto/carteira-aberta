@@ -49,17 +49,16 @@ def content_text(message: Any) -> str:
 
 
 def _extract_json(text: str) -> dict[str, Any]:
-    text = re.sub(r"```(?:json)?", "", text)
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end <= start:
-        raise LlmFormatError(f"Sem JSON na resposta: {text[:120]!r}")
-    try:
-        data = json.loads(text[start : end + 1])
-    except json.JSONDecodeError as exc:
-        raise LlmFormatError(f"JSON inválido: {exc}") from exc
-    if not isinstance(data, dict):
-        raise LlmFormatError("O JSON deve ser um objeto.")
-    return data
+    """Primeiro objeto JSON válido do texto (tolera prosa e cercas de código ao redor)."""
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", text):
+        try:
+            data, _ = decoder.raw_decode(text[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+    raise LlmFormatError(f"Sem JSON na resposta: {text[:120]!r}")
 
 
 def _messages(role: str, system: str, user: str) -> list[tuple[str, str]]:
