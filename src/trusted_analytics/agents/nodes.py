@@ -9,6 +9,7 @@ import re
 import time
 from typing import Any, Literal
 
+from langgraph.types import interrupt
 from pydantic import BaseModel, Field, ValidationError
 
 from ..mcp_server.tools import AnalyticsTools
@@ -58,11 +59,19 @@ def _traced(name: str):
 
 
 class Nodes:
-    def __init__(self, llm, tools: AnalyticsTools, memory: MemoryStore, max_attempts: int = 3):
+    def __init__(
+        self,
+        llm,
+        tools: AnalyticsTools,
+        memory: MemoryStore,
+        max_attempts: int = 3,
+        require_sql_approval: bool = False,
+    ):
         self.llm = llm
         self.tools = tools
         self.memory = memory
         self.max_attempts = max_attempts
+        self.require_sql_approval = require_sql_approval
 
     # ---- helpers -------------------------------------------------------------------------
     def _metrics_text(self) -> str:
@@ -165,6 +174,23 @@ class Nodes:
             "_detail": {"source": "llm", "retry": bool(critique)},
         }
 
+    # ---- 5b. aprovação humana opcional (human-in-the-loop) -------------------------------
+    @_traced("approval_gate")
+    def approval_gate(self, state: AgentState) -> dict[str, Any]:
+        """Pausa o grafo antes de executar SQL livre escrito pelo modelo. As consultas vindas do
+        catálogo (fórmulas oficiais) não precisam de aprovação."""
+        if (
+            not self.require_sql_approval
+            or state["plan"]["strategy"] != "sql"
+            or not state.get("sql")
+        ):
+            return {"human_rejected": False, "_detail": {"skipped": True}}
+        decision = interrupt(
+            {"type": "approve_sql", "question": state["clean_question"], "sql": state["sql"]}
+        )
+        approved = decision is True or (isinstance(decision, dict) and decision.get("approve"))
+        return {"human_rejected": not approved, "_detail": {"human_approved": bool(approved)}}
+
     # ---- 6. critic / validator -----------------------------------------------------------
     @_traced("critic")
     def critic(self, state: AgentState) -> dict[str, Any]:
@@ -243,6 +269,8 @@ class Nodes:
     def narrative(self, state: AgentState) -> dict[str, Any]:
         if state.get("blocked"):
             return {"answer": f"Não posso processar a pergunta: {state['blocked']}"}
+        if state.get("human_rejected"):
+            return {"answer": "Consulta cancelada: o SQL gerado não foi aprovado."}
         if state.get("gave_up"):
             return {
                 "answer": (
@@ -273,6 +301,10 @@ class Nodes:
 # ---- roteadores ------------------------------------------------------------------------
 def route_after_guardrail(state: AgentState) -> Literal["recall_memory", "narrative"]:
     return "narrative" if state.get("blocked") else "recall_memory"
+
+
+def route_after_approval(state: AgentState) -> Literal["critic", "narrative"]:
+    return "narrative" if state.get("human_rejected") else "critic"
 
 
 def route_after_critic(state: AgentState) -> Literal["memory_write", "sql_agent", "narrative"]:

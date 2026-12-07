@@ -13,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 class Settings:
     warehouse_path: Path
     sql_max_rows: int
+    sql_timeout_s: float = 15.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -21,4 +22,5 @@ class Settings:
         return cls(
             warehouse_path=path,
             sql_max_rows=int(os.environ.get("SQL_MAX_ROWS", "500")),
+            sql_timeout_s=float(os.environ.get("SQL_TIMEOUT_SECONDS", "15")),
         )

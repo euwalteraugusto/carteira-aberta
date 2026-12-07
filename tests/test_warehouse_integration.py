@@ -71,5 +71,22 @@ class WarehouseIntegration(unittest.TestCase):
             warehouse.describe_table(SETTINGS, "stg_orders")
 
 
+
+@unittest.skipUnless(READY, "duckdb ou warehouse ausente (rode o dbt build)")
+class QueryTimeout(unittest.TestCase):
+    def test_expensive_query_is_interrupted_with_clear_message(self):
+        import time
+
+        fast = Settings(warehouse_path=SETTINGS.warehouse_path, sql_max_rows=10, sql_timeout_s=1.0)
+        heavy = (
+            "select count(*) from fct_orders a cross join fct_orders b "
+            "cross join fct_orders c cross join fct_orders d"
+        )
+        start = time.perf_counter()
+        with self.assertRaises(warehouse.QueryTimeoutError) as ctx:
+            warehouse.run_readonly(fast, heavy)
+        self.assertLess(time.perf_counter() - start, 10)
+        self.assertIn("excedeu", str(ctx.exception))
+
 if __name__ == "__main__":
     unittest.main()

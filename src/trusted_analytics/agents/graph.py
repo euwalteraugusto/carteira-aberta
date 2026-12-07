@@ -1,14 +1,17 @@
-"""Montagem do grafo LangGraph e função de execução."""
+"""Montagem do grafo LangGraph e funções de execução."""
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
 from ..mcp_server.tools import AnalyticsTools
 from ..memory import InMemoryStore, MemoryStore
-from .nodes import Nodes, route_after_critic, route_after_guardrail
+from .nodes import Nodes, route_after_approval, route_after_critic, route_after_guardrail
 from .state import AgentState
 
 
@@ -18,12 +21,19 @@ def build_graph(
     memory: MemoryStore | None = None,
     max_attempts: int = 3,
     checkpointer=None,
+    require_sql_approval: bool = False,
 ):
-    nodes = Nodes(llm, tools or AnalyticsTools(), memory or InMemoryStore(), max_attempts)
+    """Monta o grafo. Com `require_sql_approval`, SQL livre pausa para aprovação humana
+    (exige checkpointer; usa InMemorySaver se nenhum for informado)."""
+    if require_sql_approval and checkpointer is None:
+        checkpointer = InMemorySaver()
+    nodes = Nodes(
+        llm, tools or AnalyticsTools(), memory or InMemoryStore(), max_attempts, require_sql_approval
+    )
     g = StateGraph(AgentState)
     for name in (
         "guardrail_in", "recall_memory", "planner", "schema_agent", "sql_agent",
-        "critic", "memory_write", "viz_agent", "narrative",
+        "approval_gate", "critic", "memory_write", "viz_agent", "narrative",
     ):
         g.add_node(name, getattr(nodes, name))
 
@@ -35,7 +45,10 @@ def build_graph(
     g.add_edge("recall_memory", "planner")
     g.add_edge("planner", "schema_agent")
     g.add_edge("schema_agent", "sql_agent")
-    g.add_edge("sql_agent", "critic")
+    g.add_edge("sql_agent", "approval_gate")
+    g.add_conditional_edges(
+        "approval_gate", route_after_approval, {"critic": "critic", "narrative": "narrative"}
+    )
     g.add_conditional_edges(
         "critic", route_after_critic,
         {"memory_write": "memory_write", "sql_agent": "sql_agent", "narrative": "narrative"},
@@ -46,16 +59,22 @@ def build_graph(
     return g.compile(checkpointer=checkpointer)
 
 
-def run_question(graph, question: str, thread_id: str = "default", config: dict | None = None) -> dict[str, Any]:
-    """Executa o grafo e devolve um resumo pronto para API/UI/evals."""
-    cfg = {"configurable": {"thread_id": thread_id}, **(config or {})}
-    state = graph.invoke(
-        {"question": question, "attempts": 0, "approved": False, "gave_up": False,
-         "critique": "", "blocked": "", "trace": []},
-        cfg,
-    )
+def _summarize(state: dict[str, Any], question: str, thread_id: str) -> dict[str, Any]:
     result = state.get("result") or {}
+    interrupts = state.get("__interrupt__")
+    if interrupts:
+        status = "pending_approval"
+    elif state.get("blocked"):
+        status = "blocked"
+    elif state.get("human_rejected"):
+        status = "rejected"
+    elif state.get("approved"):
+        status = "answered"
+    else:
+        status = "failed"
     return {
+        "status": status,
+        "thread_id": thread_id,
         "question": question,
         "answer": state.get("answer", ""),
         "approved": state.get("approved", False),
@@ -63,8 +82,34 @@ def run_question(graph, question: str, thread_id: str = "default", config: dict 
         "attempts": state.get("attempts", 0),
         "plan": state.get("plan"),
         "sql": state.get("sql", ""),
+        "pending": interrupts[0].value if interrupts else None,
         "columns": result.get("columns", []),
         "rows": result.get("rows", []),
         "chart": state.get("chart"),
         "trace": state.get("trace", []),
     }
+
+
+def run_question(
+    graph, question: str, thread_id: str | None = None, config: dict | None = None
+) -> dict[str, Any]:
+    """Executa o grafo e devolve um resumo pronto para API/UI/evals.
+
+    Cada pergunta usa um thread_id novo por padrão (o estado não vaza entre perguntas)."""
+    thread_id = thread_id or uuid.uuid4().hex
+    cfg = {"configurable": {"thread_id": thread_id}, **(config or {})}
+    state = graph.invoke(
+        {"question": question, "attempts": 0, "approved": False, "gave_up": False,
+         "human_rejected": False, "critique": "", "blocked": "", "trace": []},
+        cfg,
+    )
+    return _summarize(state, question, thread_id)
+
+
+def resume_question(
+    graph, thread_id: str, approve: bool, config: dict | None = None
+) -> dict[str, Any]:
+    """Retoma uma execução pausada no portão de aprovação."""
+    cfg = {"configurable": {"thread_id": thread_id}, **(config or {})}
+    state = graph.invoke(Command(resume=bool(approve)), cfg)
+    return _summarize(state, state.get("question", ""), thread_id)

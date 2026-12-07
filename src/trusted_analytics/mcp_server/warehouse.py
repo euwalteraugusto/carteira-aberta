@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import duckdb
 
 from ..config import Settings
 from ..guardrails import validate_readonly_sql
+
+
+class QueryTimeoutError(ValueError):
+    """Consulta interrompida por exceder o tempo máximo."""
+
 
 
 def _connect(settings: Settings) -> duckdb.DuckDBPyConnection:
@@ -28,11 +34,20 @@ def run_readonly(settings: Settings, sql: str) -> dict[str, Any]:
     """Valida e executa um SELECT. Retorna colunas, linhas (limitadas) e flag de truncamento."""
     clean = validate_readonly_sql(sql)
     con = _connect(settings)
+    # Timeout: interrompe consultas caras (ex.: produto cartesiano) em vez de travar o agente.
+    timer = threading.Timer(settings.sql_timeout_s, con.interrupt)
+    timer.start()
     try:
         cur = con.execute(clean)
         columns = [d[0] for d in cur.description]
         rows = cur.fetchmany(settings.sql_max_rows + 1)
+    except duckdb.InterruptException:
+        raise QueryTimeoutError(
+            f"A consulta excedeu {settings.sql_timeout_s:g}s e foi interrompida. "
+            "Simplifique os joins ou filtre mais."
+        ) from None
     finally:
+        timer.cancel()
         con.close()
     truncated = len(rows) > settings.sql_max_rows
     rows = rows[: settings.sql_max_rows]

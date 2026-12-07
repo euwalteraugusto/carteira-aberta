@@ -17,6 +17,7 @@ class AgentState(TypedDict, total=False):
     attempts: int
     approved: bool
     gave_up: bool
+    human_rejected: bool  # o usuário recusou o SQL no portão de aprovação
     chart: dict[str, Any]
     answer: str
     trace: Annotated[list[dict[str, Any]], operator.add]

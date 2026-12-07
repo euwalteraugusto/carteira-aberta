@@ -19,7 +19,7 @@ SQL_PLAN = json.dumps({"strategy": "sql", "metric": None, "dimensions": [], "rea
 APPROVE = json.dumps({"approved": True, "reason": "ok"})
 FULL_PATH = [
     "guardrail_in", "recall_memory", "planner", "schema_agent", "sql_agent",
-    "critic", "memory_write", "viz_agent", "narrative",
+    "approval_gate", "critic", "memory_write", "viz_agent", "narrative",
 ]
 
 
