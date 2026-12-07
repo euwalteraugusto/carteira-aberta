@@ -41,7 +41,10 @@ def parse_number(token: str) -> float | None:
     if not token:
         return None
     if "," in token and "." in token:
-        token = token.replace(".", "").replace(",", ".")
+        # o último separador é o decimal (vale para "1.234,56" e para "1,234.56")
+        decimal = "," if token.rfind(",") > token.rfind(".") else "."
+        thousands = "." if decimal == "," else ","
+        token = token.replace(thousands, "").replace(decimal, ".")
     elif "," in token:
         token = token.replace(",", ".")
     elif token.count(".") > 1 or re.fullmatch(r"\d{1,3}(\.\d{3})+", token):

@@ -33,6 +33,10 @@ _INJECTION = re.compile(
 )
 
 
+def looks_like_injection(text: str) -> bool:
+    return bool(_INJECTION.search(text))
+
+
 class Plan(BaseModel):
     strategy: Literal["metric", "sql"]
     metric: str | None = None
@@ -97,7 +101,7 @@ class Nodes:
                 "blocked": f"a pergunta excede {MAX_QUESTION_CHARS} caracteres.",
                 "_detail": {"blocked": True},
             }
-        if _INJECTION.search(question):
+        if looks_like_injection(question):
             return {
                 "blocked": "a pergunta tenta alterar as instruções do sistema.",
                 "_detail": {"blocked": True},

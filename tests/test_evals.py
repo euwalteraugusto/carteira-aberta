@@ -32,6 +32,8 @@ class Scoring(unittest.TestCase):
         self.assertEqual(parse_number("1234.56"), 1234.56)
         self.assertEqual(parse_number("1.234.567"), 1234567.0)
         self.assertEqual(parse_number("12,5"), 12.5)
+        self.assertEqual(parse_number("96,775.12"), 96775.12)  # formato en-US
+        self.assertEqual(parse_number("1,234,567.5"), 1234567.5)
 
     def test_grounding_accepts_cited_numbers_and_rejects_invented_ones(self):
         rows = [["SP", 181189.57], ["RJ", 205731.13]]
@@ -42,6 +44,17 @@ class Scoring(unittest.TestCase):
     def test_grounding_accepts_percentages_and_dates(self):
         self.assertTrue(is_grounded("A taxa foi de 8,13%.", "taxa de atraso", [[0.0813]]))
         self.assertTrue(is_grounded("Em 2017-03-01 houve 10.", "mês", [["2017-03-01", 10]]))
+
+    def test_demo_narrative_formats_dates_and_floats(self):
+        llm = build_oracle_llm(load_golden())
+        rows = 'Linhas (até 20): [["2017-01-01 00:00:00", 96775.1199999]]'
+        msgs = [
+            ("system", "[[role:narrative]]\nx"),
+            ("human", "Pergunta: Qual a receita total?\n" + rows),
+        ]
+        text = llm.invoke(msgs).content
+        self.assertIn("2017-01-01, 96775.12", text)
+        self.assertNotIn("00:00:00", text)
 
     def test_metered_llm_counts_calls_and_tokens(self):
         class Fake:

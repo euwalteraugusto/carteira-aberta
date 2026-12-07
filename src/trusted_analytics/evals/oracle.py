@@ -12,6 +12,13 @@ import re
 from ..testing import ScriptedLLM
 
 
+def _fmt(cell) -> str:
+    if isinstance(cell, float):
+        return f"{cell:.2f}"
+    text = str(cell)
+    return text[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2} 00:00:00", text) else text
+
+
 def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:
     by_len = sorted(cases, key=lambda c: len(c["question"]), reverse=True)
 
@@ -41,7 +48,7 @@ def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:
     def narrative(messages) -> str:
         match = re.search(r"Linhas \(até \d+\): (.*)", messages[1][1])
         rows = json.loads(match.group(1)) if match else []
-        first = ", ".join(str(c) for c in rows[0]) if rows else "sem dados"
+        first = ", ".join(_fmt(c) for c in rows[0]) if rows else "sem dados"
         return f"Resultado da consulta: {first}."
 
     approve = json.dumps({"approved": True, "reason": "ok"})
