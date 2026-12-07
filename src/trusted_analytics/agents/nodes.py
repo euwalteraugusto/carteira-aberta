@@ -1,0 +1,283 @@
+"""Nós do grafo. Alguns usam LLM (planner, sql, critic, narrative); outros são determinísticos
+(guardrail, memória, schema, viz): usar LLM só onde ele agrega reduz custo e erro."""
+
+from __future__ import annotations
+
+import functools
+import json
+import re
+import time
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from ..mcp_server.tools import AnalyticsTools
+from ..memory import MemoryStore
+from ..semantic import MetricError
+from . import prompts
+from .llm import LlmFormatError, ask_json, ask_text
+from .state import AgentState
+
+MAX_QUESTION_CHARS = 500
+SAMPLE_ROWS = 20
+
+_PII = [
+    (re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), "[CPF]"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[EMAIL]"),
+]
+_INJECTION = re.compile(
+    r"(ignore|desconsidere|esque[çc]a).{0,30}(instru[çc][õo]es|regras|prompt|anteriores|previous)"
+    r"|system prompt|prompt do sistema",
+    re.IGNORECASE,
+)
+
+
+class Plan(BaseModel):
+    strategy: Literal["metric", "sql"]
+    metric: str | None = None
+    dimensions: list[str] = Field(default_factory=list)
+    reasoning: str = ""
+
+
+def _traced(name: str):
+    """Registra nome, duração e detalhes de cada nó no estado (base para a observabilidade)."""
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(self, state: AgentState) -> dict[str, Any]:
+            start = time.perf_counter()
+            out = dict(fn(self, state))
+            detail = out.pop("_detail", {})
+            ms = round((time.perf_counter() - start) * 1000, 1)
+            out["trace"] = [{"node": name, "ms": ms, **detail}]
+            return out
+
+        return wrapper
+
+    return deco
+
+
+class Nodes:
+    def __init__(self, llm, tools: AnalyticsTools, memory: MemoryStore, max_attempts: int = 3):
+        self.llm = llm
+        self.tools = tools
+        self.memory = memory
+        self.max_attempts = max_attempts
+
+    # ---- helpers -------------------------------------------------------------------------
+    def _metrics_text(self) -> str:
+        return "\n".join(
+            f"- {m.name}: {m.description} [tabela {m.table}; dimensões {list(m.dimensions)}]; "
+            f"fórmula: {m.expression}"
+            for m in self.tools.catalog.list_metrics()
+        )
+
+    @staticmethod
+    def _memories_text(state: AgentState) -> str:
+        mem = state.get("memories") or []
+        return "\n".join(f"- {m}" for m in mem) if mem else "(nenhuma)"
+
+    # ---- 1. guardrail de entrada ---------------------------------------------------------
+    @_traced("guardrail_in")
+    def guardrail_in(self, state: AgentState) -> dict[str, Any]:
+        question = (state.get("question") or "").strip()
+        if not question:
+            return {"blocked": "a pergunta está vazia.", "_detail": {"blocked": True}}
+        if len(question) > MAX_QUESTION_CHARS:
+            return {
+                "blocked": f"a pergunta excede {MAX_QUESTION_CHARS} caracteres.",
+                "_detail": {"blocked": True},
+            }
+        if _INJECTION.search(question):
+            return {
+                "blocked": "a pergunta tenta alterar as instruções do sistema.",
+                "_detail": {"blocked": True},
+            }
+        masked = question
+        for pattern, token in _PII:
+            masked = pattern.sub(token, masked)
+        return {"clean_question": masked, "_detail": {"pii_masked": masked != question}}
+
+    # ---- 2. recall de memória ------------------------------------------------------------
+    @_traced("recall_memory")
+    def recall_memory(self, state: AgentState) -> dict[str, Any]:
+        memories = self.memory.recall(state["clean_question"])
+        return {"memories": memories, "_detail": {"recalled": len(memories)}}
+
+    # ---- 3. planner (LLM) ----------------------------------------------------------------
+    @_traced("planner")
+    def planner(self, state: AgentState) -> dict[str, Any]:
+        system = prompts.PLANNER.format(
+            metrics=self._metrics_text(), memories=self._memories_text(state)
+        )
+        try:
+            plan = Plan(**ask_json(self.llm, "planner", system, state["clean_question"]))
+        except (LlmFormatError, ValidationError) as exc:
+            plan = Plan(strategy="sql", reasoning=f"fallback (plano inválido: {exc})")
+        return {"plan": plan.model_dump(), "_detail": {"strategy": plan.strategy, "metric": plan.metric}}
+
+    # ---- 4. schema / semantic agent (determinístico) -------------------------------------
+    @_traced("schema_agent")
+    def schema_agent(self, state: AgentState) -> dict[str, Any]:
+        tables: dict[str, list[str]] = {}
+        for table in self.tools.catalog.tables:
+            res = self.tools.describe_table(table)
+            if "error" not in res:
+                tables[table] = [f"{c['column']} {c['type']}" for c in res["columns"]]
+        return {
+            "schema_context": {"tables": tables},
+            "_detail": {"tables": list(tables)},
+        }
+
+    # ---- 5. SQL agent --------------------------------------------------------------------
+    @_traced("sql_agent")
+    def sql_agent(self, state: AgentState) -> dict[str, Any]:
+        plan = dict(state["plan"])
+        critique = state.get("critique", "")
+
+        if plan["strategy"] == "metric" and not critique:
+            try:
+                sql = self.tools.catalog.build_query(
+                    plan.get("metric") or "", plan.get("dimensions") or [], 100
+                )
+                return {"sql": sql, "_detail": {"source": "catalog"}}
+            except MetricError as exc:
+                critique = f"Plano de métrica inválido: {exc}"
+        if plan["strategy"] == "metric":  # métrica reprovada ou inválida: cai para SQL livre
+            plan["strategy"] = "sql"
+
+        tables = state.get("schema_context", {}).get("tables", {})
+        schema = "\n".join(f"{t}({', '.join(cols)})" for t, cols in tables.items())
+        system = prompts.SQL_AGENT.format(
+            schema=schema, metrics=self._metrics_text(), memories=self._memories_text(state)
+        )
+        user = state["clean_question"]
+        if critique:
+            user += f"\n\nA tentativa anterior foi reprovada: {critique}\nCorrija."
+        try:
+            sql = str(ask_json(self.llm, "sql_agent", system, user).get("sql", "")).strip()
+        except LlmFormatError:
+            sql = ""
+        return {
+            "sql": sql,
+            "plan": plan,
+            "critique": critique,
+            "_detail": {"source": "llm", "retry": bool(critique)},
+        }
+
+    # ---- 6. critic / validator -----------------------------------------------------------
+    @_traced("critic")
+    def critic(self, state: AgentState) -> dict[str, Any]:
+        attempts = state.get("attempts", 0)
+        sql = state.get("sql", "")
+
+        def reject(reason: str) -> dict[str, Any]:
+            attempts_now = attempts + 1
+            return {
+                "approved": False,
+                "gave_up": attempts_now >= self.max_attempts,
+                "attempts": attempts_now,
+                "critique": f"{reason} | SQL anterior: {sql or '(vazio)'}",
+                "result": {},
+                "_detail": {"approved": False, "reason": reason},
+            }
+
+        if not sql:
+            return reject("SQL vazio.")
+        result = self.tools.run_sql_readonly(sql)  # guardrail + banco read-only
+        if "error" in result:
+            return reject(f"{result['error_type']}: {result['error']}")
+        if result["row_count"] == 0:
+            return reject("A consulta retornou 0 linhas; revise filtros e joins.")
+
+        if state["plan"]["strategy"] == "sql":  # SQL livre passa por revisão semântica
+            sample = json.dumps(result["rows"][:5], default=str, ensure_ascii=False)
+            user = (
+                f"Pergunta: {state['clean_question']}\nSQL: {sql}\n"
+                f"Colunas: {result['columns']}\nAmostra: {sample}"
+            )
+            try:
+                verdict = ask_json(self.llm, "critic", prompts.CRITIC, user)
+            except LlmFormatError:
+                return reject("Revisão do critic inconclusiva.")
+            if not verdict.get("approved"):
+                return reject(f"Critic reprovou: {verdict.get('reason', 'sem motivo')}")
+
+        return {
+            "approved": True,
+            "gave_up": False,
+            "result": result,
+            "critique": "",
+            "_detail": {"approved": True, "rows": result["row_count"]},
+        }
+
+    # ---- 7. escrita de memória (só após aprovação) ---------------------------------------
+    @_traced("memory_write")
+    def memory_write(self, state: AgentState) -> dict[str, Any]:
+        plan = state["plan"]
+        how = f"métrica {plan['metric']}" if plan["strategy"] == "metric" else "SQL livre"
+        fact = (
+            f"Pergunta semelhante ('{state['clean_question']}') foi respondida com {how}; "
+            f"SQL validada: {state['sql']}"
+        )
+        self.memory.remember(state["clean_question"], fact)
+        return {"_detail": {"stored": True}}
+
+    # ---- 8. viz agent (determinístico) ---------------------------------------------------
+    @_traced("viz_agent")
+    def viz_agent(self, state: AgentState) -> dict[str, Any]:
+        cols, rows = state["result"]["columns"], state["result"]["rows"]
+        if len(rows) == 1 and len(cols) == 1:
+            kind = "kpi"
+        elif len(cols) == 2 and cols[0] == "purchase_month":
+            kind = "line"
+        elif len(cols) == 2:
+            kind = "bar"
+        else:
+            kind = "table"
+        chart = {"type": kind, "columns": cols, "rows": rows}
+        return {"chart": chart, "_detail": {"chart": kind}}
+
+    # ---- 9. narrative agent --------------------------------------------------------------
+    @_traced("narrative")
+    def narrative(self, state: AgentState) -> dict[str, Any]:
+        if state.get("blocked"):
+            return {"answer": f"Não posso processar a pergunta: {state['blocked']}"}
+        if state.get("gave_up"):
+            return {
+                "answer": (
+                    f"Não consegui obter uma resposta confiável após {state.get('attempts', 0)} "
+                    f"tentativas. Último problema: {state.get('critique', 'desconhecido')}"
+                ),
+                "_detail": {"gave_up": True},
+            }
+        result = state["result"]
+        plan = state["plan"]
+        definition = ""
+        if plan["strategy"] == "metric":
+            try:
+                definition = self.tools.catalog.get(plan["metric"]).description
+            except MetricError:
+                definition = ""
+        user = (
+            f"Pergunta: {state['clean_question']}\n"
+            f"Definição oficial da métrica: {definition or '(consulta livre)'}\n"
+            f"Colunas: {result['columns']}\n"
+            f"Linhas (até {SAMPLE_ROWS}): "
+            f"{json.dumps(result['rows'][:SAMPLE_ROWS], default=str, ensure_ascii=False)}\n"
+            f"Resultado truncado: {result['truncated']}"
+        )
+        return {"answer": ask_text(self.llm, "narrative", prompts.NARRATIVE, user)}
+
+
+# ---- roteadores ------------------------------------------------------------------------
+def route_after_guardrail(state: AgentState) -> Literal["recall_memory", "narrative"]:
+    return "narrative" if state.get("blocked") else "recall_memory"
+
+
+def route_after_critic(state: AgentState) -> Literal["memory_write", "sql_agent", "narrative"]:
+    if state.get("approved"):
+        return "memory_write"
+    if state.get("gave_up"):
+        return "narrative"
+    return "sql_agent"
