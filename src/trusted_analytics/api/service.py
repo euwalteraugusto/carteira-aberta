@@ -112,7 +112,7 @@ class AgentService:
 
     @classmethod
     def from_env(cls) -> AgentService:
-        provider = os.environ.get("LLM_PROVIDER", "anthropic").lower()
+        provider = os.environ.get("LLM_PROVIDER", "demo").lower()
         if provider == "demo":
             llm = build_oracle_llm(load_golden())
         else:

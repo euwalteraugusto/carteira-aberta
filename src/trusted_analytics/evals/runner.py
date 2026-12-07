@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import statistics
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -71,12 +72,19 @@ def _score(case: dict, out: dict, tools: AnalyticsTools) -> tuple[bool, str, boo
     return True, "", grounded
 
 
-def run_eval(llm, cases: list[dict] | None = None, tools: AnalyticsTools | None = None) -> dict:
+def run_eval(
+    llm,
+    cases: list[dict] | None = None,
+    tools: AnalyticsTools | None = None,
+    pause_s: float = 0.0,
+) -> dict:
     cases = cases or load_golden()
     tools = tools or AnalyticsTools()
     results: list[CaseResult] = []
     callbacks = langfuse_callbacks()
-    for case in cases:
+    for i, case in enumerate(cases):
+        if i and pause_s:
+            time.sleep(pause_s)  # respeita limites de taxa de planos gratuitos
         metered = MeteredLLM(llm)
         graph = build_graph(metered, tools, InMemoryStore())  # memória isolada por caso
         config = {"callbacks": callbacks, "run_name": f"eval:{case['id']}",

@@ -16,6 +16,7 @@ agents = [
     "langgraph>=1,<2",
     "langchain-core>=1,<2",
     "langchain-anthropic>=1,<2",
+    "langchain-openai>=1,<2",
     "langchain-ollama>=1,<2",
     "pydantic>=2,<3",
 ]

@@ -13,7 +13,7 @@ class LlmFormatError(ValueError):
 
 
 def get_llm(provider: str | None = None):
-    """Cria o chat model conforme LLM_PROVIDER (anthropic | ollama)."""
+    """Cria o chat model conforme LLM_PROVIDER (openai_compat | ollama | anthropic)."""
     provider = (provider or os.environ.get("LLM_PROVIDER", "anthropic")).lower()
     if provider == "anthropic":
         from langchain_anthropic import ChatAnthropic
@@ -33,6 +33,21 @@ def get_llm(provider: str | None = None):
             model=model,
             base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
             temperature=0,
+        )
+    if provider == "openai_compat":
+        # Qualquer serviço com API compatível com a da OpenAI: Groq, OpenRouter, Google AI Studio,
+        # LM Studio, vLLM... Vários têm plano gratuito (com limite de requisições).
+        base_url = os.environ.get("LLM_BASE_URL")
+        api_key = os.environ.get("LLM_API_KEY")
+        model = os.environ.get("LLM_MODEL")
+        if not (base_url and api_key and model):
+            raise RuntimeError("Defina LLM_BASE_URL, LLM_API_KEY e LLM_MODEL para openai_compat.")
+        from langchain_openai import ChatOpenAI
+
+        # max_retries alto: planos gratuitos devolvem 429 (limite de taxa) com frequência.
+        return ChatOpenAI(
+            model=model, base_url=base_url, api_key=api_key,
+            temperature=0, max_tokens=1024, max_retries=6, timeout=90,
         )
     raise ValueError(f"LLM_PROVIDER desconhecido: {provider!r}")
 

@@ -18,8 +18,8 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 ## Próximos passos
 
 1. **Dados reais:** carregar o Olist, rodar o `dbt build` e conferir os nomes de colunas.
-2. **LLM real:** rodar o harness com Claude Haiku, registrar acurácia, custo e latência; ampliar o golden set (hoje 23 casos) e incluir paráfrases.
-3. **Publicar:** criar o repositório remoto, abrir PR e ver o CI rodar; configurar o segredo `ANTHROPIC_API_KEY` para o workflow `evals-llm`.
+2. **LLM real, sem custo:** criar uma chave gratuita (Groq, OpenRouter ou AI Studio), rodar o harness com `openai_compat` e registrar acurácia e latência; ampliar o golden set (hoje 23 casos) e incluir paráfrases.
+3. **Publicar:** criar o repositório remoto, abrir PR e ver o CI rodar; configurar o segredo `LLM_API_KEY` para o workflow `evals-llm`.
 4. **Langfuse:** criar um projeto no plano gratuito, definir as chaves e validar os traces; enviar scores dos evals.
 5. **Redis real:** validar com um servidor (WSL, Docker ou serviço gerenciado) e avaliar um checkpointer persistente.
 6. **Busca semântica:** trocar o recall por palavras por embeddings (mem0 ou Redis Stack), o que também permitiria cache semântico.
@@ -30,7 +30,7 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 ## Custos
 
 - Software: tudo open source ou com plano gratuito.
-- LLM: a estimativa de poucos dólares para o desenvolvimento ainda não foi medida; o harness registra tokens por caso para medir de verdade.
+- LLM: custo zero por princípio. Padrão `demo`; medição real com planos gratuitos de provedores compatíveis com OpenAI (limite de requisições, sem cartão). Anthropic é opcional e pago.
 
 ## Riscos
 

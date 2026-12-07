@@ -85,23 +85,34 @@ Em outro terminal:
 
 > Os dados do gerador são **sintéticos** (mesmo esquema do Olist). Os números das métricas sobre eles não têm significado de negócio.
 
-### Com dados reais e LLM real
+### Com dados reais
 
-1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download), coloque o `.zip` em `data/raw/` (apague antes os CSVs sintéticos) e rode `scripts\download_olist.py`. Com token do Kaggle e `pip install -e ".[data]"`, o script também baixa sozinho.
+1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download; conta gratuita), coloque o `.zip` em `data/raw/` (apague antes os CSVs sintéticos) e rode `scripts\download_olist.py`.
 2. Refaça o `dbt build`.
-3. Copie `.env.example` para `.env` e defina `LLM_PROVIDER=anthropic` e `ANTHROPIC_API_KEY` (ou `LLM_PROVIDER=ollama` e `OLLAMA_MODEL`).
-4. Meça o modelo: `python -m trusted_analytics.evals --provider anthropic`.
+
+### Medir um LLM real sem pagar
+
+O projeto não exige pagamento. Para medir um modelo real, use um provedor com **plano gratuito e sem cartão** (Groq, OpenRouter ou Google AI Studio): crie a conta e a chave no site dele, copie `.env.example` para `.env` e preencha:
+
+```
+LLM_PROVIDER=openai_compat
+LLM_BASE_URL=https://api.groq.com/openai/v1     # ou https://openrouter.ai/api/v1
+LLM_API_KEY=...
+LLM_MODEL=...                                    # nome do modelo, como no console do provedor
+```
+
+Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 4`. Planos gratuitos têm limite de requisições, por isso a pausa entre casos. Outras opções: `ollama` (local, gratuito, exige hardware) e `anthropic` (pago, opcional). Detalhes e a verificação dos provedores na [ADR-0004](docs/adr/0004-llm-provider-ollama.md).
 
 ### Testes e evals
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q                                              # 114 testes
+.\.venv\Scripts\python.exe -m pytest -q                                              # 118 testes
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted              # regressão do pipeline (100%)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (falha, código 1)
 ```
 
-O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que o **pipeline** (catálogo, guardrails, executor, comparador) não regrediu, e que o gate consegue falhar. **Não mede a qualidade de um LLM.** Para isso há o workflow manual `evals-llm`, que usa um modelo real.
+O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que o **pipeline** (catálogo, guardrails, executor, comparador) não regrediu, e que o gate consegue falhar. **Não mede a qualidade de um LLM.** Para isso há o workflow manual `evals-llm`, que usa um modelo real de um provedor gratuito (segredo `LLM_API_KEY`).
 
 ## O que foi verificado e o que não foi
 
@@ -147,7 +158,7 @@ ui/              interface Streamlit
 dbt/             staging e marts sobre o Olist (DuckDB)
 evals/           golden set e relatórios
 scripts/         download do Olist e gerador sintético
-tests/           114 testes (inclui regressões da auditoria)
+tests/           118 testes (inclui regressões da auditoria)
 docs/            plano, arquitetura, diagrama e ADRs
 ```
 
@@ -156,7 +167,7 @@ docs/            plano, arquitetura, diagrama e ADRs
 | Camada | Ferramenta |
 |---|---|
 | Orquestração | LangGraph |
-| LLM | Claude (`langchain-anthropic`), Ollama (`langchain-ollama`) ou demo ([ADR-0004](docs/adr/0004-llm-provider-ollama.md)) |
+| LLM | demo (padrão, sem custo), qualquer API compatível com OpenAI (planos gratuitos), Ollama ou Claude ([ADR-0004](docs/adr/0004-llm-provider-ollama.md)) |
 | Ferramentas | `AnalyticsTools` em processo; MCP server (`mcp` 2.x) para clientes externos |
 | Dados | dbt-core + DuckDB, dataset Olist ([ADR-0003](docs/adr/0003-escolha-do-dataset.md)) |
 | Memória e cache | Redis, com fallback em processo |
