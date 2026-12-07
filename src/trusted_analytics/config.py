@@ -15,7 +15,7 @@ class Settings:
     sql_max_rows: int
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         raw = Path(os.environ.get("WAREHOUSE_PATH", "data/warehouse/olist.duckdb"))
         path = raw if raw.is_absolute() else REPO_ROOT / raw
         return cls(

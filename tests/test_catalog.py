@@ -2,6 +2,7 @@ import unittest
 
 try:
     import yaml  # noqa: F401
+
     from trusted_analytics.semantic import Catalog, MetricError
 
     HAS_YAML = True

@@ -32,7 +32,7 @@ class Catalog:
         self.tables = tables
 
     @classmethod
-    def load(cls, path: Path = DEFAULT_PATH) -> "Catalog":
+    def load(cls, path: Path = DEFAULT_PATH) -> Catalog:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         metrics = [
             Metric(

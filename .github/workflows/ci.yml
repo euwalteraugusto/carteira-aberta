@@ -14,10 +14,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependências
-        run: pip install pyyaml pytest ruff
+        run: pip install -e ".[dbt,dev]"
       - name: Lint
         run: ruff check src tests scripts
-      - name: Testes
+      - name: Dados sintéticos e dbt build
+        run: |
+          python scripts/generate_synthetic_olist.py
+          cd dbt && dbt build --profiles-dir .
+      - name: Testes (unitários e de integração)
         run: python -m pytest -q
-        env:
-          PYTHONPATH: src

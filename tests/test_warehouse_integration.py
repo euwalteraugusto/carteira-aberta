@@ -4,7 +4,8 @@ Sem eles, os testes são pulados (o CI unitário continua verde)."""
 import unittest
 
 try:
-    import duckdb  # noqa: F401
+    import duckdb
+
     from trusted_analytics.config import Settings
     from trusted_analytics.guardrails import SqlGuardError
     from trusted_analytics.mcp_server import warehouse
