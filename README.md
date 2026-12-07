@@ -58,7 +58,7 @@ O grafo chama `AnalyticsTools` diretamente, em processo. O **MCP server** expõe
 | **Guardrail de entrada** | Heurística contra injeção de prompt, limite de tamanho e mascaramento de CPF, CNPJ, telefone, cartão e e-mail antes de qualquer LLM. É uma heurística, não uma barreira. |
 | **Memória só após aprovação** | Só metadados de respostas validadas são memorizados (nunca o texto livre da pergunta). |
 | **Aprovação humana** | Com `require_approval`, SQL livre escrito pelo modelo pausa (`interrupt` do LangGraph) até um humano aprovar. Métricas do catálogo não pausam. |
-| **Eval harness** | Golden set de 23 casos com SQL de referência executado ao vivo; mede acurácia de execução, segurança, grounding, latência, tentativas e tokens. |
+| **Eval harness** | Golden set de 42 casos com SQL de referência executado ao vivo; mede acurácia de execução, segurança, grounding, latência, tentativas e tokens. |
 
 ## Começando
 

@@ -18,7 +18,7 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 ## Próximos passos
 
 1. **Dados reais:** carregar o Olist, rodar o `dbt build` e conferir os nomes de colunas.
-2. **LLM real, sem custo:** criar uma chave gratuita (Groq, OpenRouter ou AI Studio), rodar o harness com `openai_compat` e registrar acurácia e latência; ampliar o golden set (hoje 23 casos) e incluir paráfrases.
+2. **LLM real, sem custo:** criar uma chave gratuita (Groq, OpenRouter ou AI Studio), rodar o harness com `openai_compat` e registrar acurácia e latência; ampliar o golden set (hoje 42 casos) e incluir paráfrases.
 3. **Publicar:** criar o repositório remoto, abrir PR e ver o CI rodar; configurar o segredo `LLM_API_KEY` para o workflow `evals-llm`.
 4. **Langfuse:** criar um projeto no plano gratuito, definir as chaves e validar os traces; enviar scores dos evals.
 5. **Redis real:** validar com um servidor (WSL, Docker ou serviço gerenciado) e avaliar um checkpointer persistente.
