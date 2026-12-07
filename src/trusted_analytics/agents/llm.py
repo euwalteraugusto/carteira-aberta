@@ -47,7 +47,8 @@ def get_llm(provider: str | None = None):
         # max_retries alto: planos gratuitos devolvem 429 (limite de taxa) com frequência.
         return ChatOpenAI(
             model=model, base_url=base_url, api_key=api_key,
-            temperature=0, max_tokens=1024, max_retries=6, timeout=90,
+            temperature=0, max_tokens=int(os.environ.get("LLM_MAX_TOKENS", "1024")),
+            max_retries=6, timeout=90,
         )
     raise ValueError(f"LLM_PROVIDER desconhecido: {provider!r}")
 
