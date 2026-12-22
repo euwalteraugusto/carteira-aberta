@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 
+import altair as alt
 import httpx
 import pandas as pd
 import streamlit as st
@@ -31,9 +32,17 @@ def render_chart(chart: dict) -> None:
     if kind == "kpi":
         value = df.iloc[0, 0]
         st.metric(chart["columns"][0], f"{value:,.2f}" if isinstance(value, float) else value)
-    elif kind in ("line", "bar") and len(df.columns) == 2:
-        indexed = df.set_index(df.columns[0])
-        (st.line_chart if kind == "line" else st.bar_chart)(indexed)
+    elif kind == "line" and len(df.columns) == 2:
+        st.line_chart(df.set_index(df.columns[0]))
+    elif kind == "bar" and len(df.columns) == 2:
+        label, value = df.columns
+        # sort=None mantém a ordem da consulta (o ranking); o bar_chart reordenaria por nome
+        bars = alt.Chart(df).mark_bar().encode(
+            x=alt.X(f"{value}:Q", title=value),
+            y=alt.Y(f"{label}:N", sort=None, title=None, axis=alt.Axis(labelLimit=260)),
+            tooltip=[label, value],
+        )
+        st.altair_chart(bars, use_container_width=True)
     else:
         st.dataframe(df, use_container_width=True)
 

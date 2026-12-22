@@ -10,9 +10,25 @@ Nome provisório. Construído sobre o dataset público Olist (e-commerce brasile
 
 > **Estado honesto:** a primeira medição com um modelo real, sobre os dados reais, acertou 32 de 39 casos (82%) e expôs erros que os testes com modelo roteirizado não viam. Depois das correções, falta repetir a medição completa (veja [Resultados](#resultados-com-um-modelo-real)).
 
+## Em funcionamento
+
+Pergunta de ranking respondida com a métrica oficial, sobre os dados reais (modelo `openai/gpt-oss-20b` no Groq):
+
+![Ranking das categorias com maior receita](docs/imagens/tela-ranking.jpg)
+
+| SQL livre espera aprovação humana | Pedido de alteração é recusado |
+|---|---|
+| ![Aprovação do SQL](docs/imagens/tela-aprovacao.jpg) | ![Recusa](docs/imagens/tela-recusa.jpg) |
+
+Cada execução vira um trace no Langfuse, nó a nó:
+
+![Trace no Langfuse](docs/imagens/langfuse-trace.png)
+
 ## Arquitetura
 
-O diagrama completo, por camadas, está em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw) (abra em excalidraw.com e exporte como PNG). A versão em texto:
+![Arquitetura](docs/imagens/arquitetura.png)
+
+O diagrama completo, por camadas, está em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw) (editável em excalidraw.com). A versão em texto:
 
 ```mermaid
 flowchart LR
@@ -136,11 +152,10 @@ Depois das correções, só os 10 casos que falharam ou não rodaram foram repet
 
 ## O que foi verificado e o que não foi
 
-**Verificado:** pipeline dbt sobre os dados reais do Olist; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, recusa, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; Redis real no CI; traces chegando ao Langfuse; API; interface Streamlit no modo demo.
+**Verificado:** pipeline dbt sobre os dados reais do Olist; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, recusa, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; Redis real no CI; traces chegando ao Langfuse; API; interface Streamlit no modo demo e, em três fluxos (ranking, recusa e aprovação), com um modelo real.
 
 **Não verificado:**
 - **Nota completa depois das correções**, com o mesmo modelo da primeira medição.
-- **Interface com um LLM real.**
 - **Generalização:** o golden set é pequeno e serviu também para ajustar os prompts; faltam perguntas inéditas.
 
 **Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
