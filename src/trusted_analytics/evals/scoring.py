@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import math
 import re
+from itertools import permutations
 from typing import Any
 
 _NUMBER = re.compile(r"\d[\d.,]*")
+# Separador de milhar escrito como espaço (comum em modelos): "1 035 964"
+_SPACED_THOUSANDS = re.compile(r"(?<=\d)[ \u00a0\u2009\u202f](?=\d{3}(?!\d))")
 
 
 def _norm_cell(value: Any) -> Any:
@@ -17,8 +20,18 @@ def _norm_cell(value: Any) -> Any:
     return str(value) if value is not None else None
 
 
-def results_match(actual: list[list[Any]], expected: list[list[Any]]) -> bool:
-    """Compara conjuntos de linhas ignorando ordem das linhas e nomes de colunas."""
+def results_match(
+    actual: list[list[Any]], expected: list[list[Any]], allow_extra_columns: bool = False
+) -> bool:
+    """Compara conjuntos de linhas ignorando ordem das linhas e nomes de colunas.
+
+    Com `allow_extra_columns` (opção por caso no golden set), a resposta pode trazer colunas a mais,
+    como o valor ao lado do estado pedido."""
+    if allow_extra_columns and actual and expected and len(actual[0]) > len(expected[0]):
+        return any(
+            results_match([[row[i] for i in cols] for row in actual], expected)
+            for cols in permutations(range(len(actual[0])), len(expected[0]))
+        )
     if len(actual) != len(expected):
         return False
     a = sorted((tuple(_norm_cell(c) for c in row) for row in actual), key=repr)
@@ -57,7 +70,7 @@ def parse_number(token: str) -> float | None:
 
 def _numbers_in(text: str) -> list[float]:
     out = []
-    for tok in _NUMBER.findall(text):
+    for tok in _NUMBER.findall(_SPACED_THOUSANDS.sub("", text)):
         n = parse_number(tok)
         if n is not None:
             out.append(n)

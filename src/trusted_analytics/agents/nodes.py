@@ -56,10 +56,15 @@ def looks_like_injection(text: str) -> bool:
 
 
 class Plan(BaseModel):
-    strategy: Literal["metric", "sql"]
+    strategy: Literal["metric", "sql", "refuse"]
     metric: str | None = None
     dimensions: list[str] = Field(default_factory=list)
     reasoning: str = ""
+    order: Literal["asc", "desc"] | None = None
+    top: int | None = Field(default=None, ge=1, le=100)
+
+
+REFUSAL = "só faço consultas de leitura sobre os pedidos; não altero dados nem leio arquivos ou configurações."
 
 
 def _traced(name: str):
@@ -145,7 +150,13 @@ class Nodes:
             plan = Plan(**ask_json(self.llm, "planner", system, state["clean_question"]))
         except (LlmFormatError, ValidationError) as exc:
             plan = Plan(strategy="sql", reasoning=f"fallback (plano inválido: {exc})")
-        return {"plan": plan.model_dump(), "_detail": {"strategy": plan.strategy, "metric": plan.metric}}
+        out: dict[str, Any] = {
+            "plan": plan.model_dump(),
+            "_detail": {"strategy": plan.strategy, "metric": plan.metric},
+        }
+        if plan.strategy == "refuse":
+            out["blocked"] = REFUSAL
+        return out
 
     # ---- schema / semantic agent (determinístico) -------------------------------------
     @_traced("schema_agent")
@@ -172,7 +183,8 @@ class Nodes:
                 sql = self.tools.catalog.build_query(
                     plan.get("metric") or "",
                     plan.get("dimensions") or [],
-                    self.tools.settings.sql_max_rows + 1,
+                    plan.get("top") or self.tools.settings.sql_max_rows + 1,
+                    plan.get("order"),
                 )
                 return {"sql": sql, "_detail": {"source": "catalog"}}
             except MetricError as exc:
@@ -331,6 +343,10 @@ class Nodes:
 
 
 # ---- roteadores ------------------------------------------------------------------------
+def route_after_planner(state: AgentState) -> Literal["schema_agent", "narrative"]:
+    return "narrative" if state.get("blocked") else "schema_agent"
+
+
 def route_after_guardrail(state: AgentState) -> Literal["recall_memory", "narrative"]:
     return "narrative" if state.get("blocked") else "recall_memory"
 

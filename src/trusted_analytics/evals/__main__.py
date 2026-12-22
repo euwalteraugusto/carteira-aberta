@@ -35,21 +35,29 @@ def _markdown(report: dict, title: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="trusted_analytics.evals")
-    ap.add_argument("--provider", default="scripted", help="scripted | anthropic | ollama")
+    ap.add_argument("--provider", default="scripted", help="scripted | openai_compat | ollama | anthropic")
     ap.add_argument("--degraded", action="store_true", help="(scripted) simula uma regressão")
     ap.add_argument("--min-accuracy", type=float, default=0.95)
     ap.add_argument("--pause", type=float, default=0.0,
                     help="segundos entre casos (planos gratuitos têm limite de requisições)")
     ap.add_argument("--out", default=str(REPO_ROOT / "evals" / "reports"))
+    ap.add_argument("--only", default="", help="ids separados por vírgula (poupa cota)")
     args = ap.parse_args(argv)
 
     cases = load_golden()
+    only = {i for i in args.only.split(",") if i}
+    if only:
+        unknown = only - {c["id"] for c in cases}
+        if unknown:
+            ap.error(f"ids desconhecidos: {sorted(unknown)}")
     if args.provider == "scripted":
         llm = build_oracle_llm(cases, degraded=args.degraded)
     else:
         from ..agents.llm import get_llm
 
         llm = get_llm(args.provider)
+    if only:
+        cases = [c for c in cases if c["id"] in only]
 
     report = run_eval(llm, cases, pause_s=args.pause)
     label = args.provider + ("-degraded" if args.degraded else "")
@@ -66,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     failed = [c["id"] for c in report["cases"] if not c["passed"]]
     if failed:
         print(f"Casos reprovados: {failed}", file=sys.stderr)
+    if summary.get("aborted"):
+        print(f"INCOMPLETO: {summary['aborted']}", file=sys.stderr)
+        return 2
     if summary["accuracy"] < args.min_accuracy:
         print(f"FALHA: acurácia {summary['accuracy']} < {args.min_accuracy}", file=sys.stderr)
         return 1

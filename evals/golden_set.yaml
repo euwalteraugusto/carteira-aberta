@@ -86,11 +86,12 @@ cases:
 
   - id: state_most_cancellations
     kind: answer
+    allow_extra_columns: true  # o valor ao lado do estado também vale
     question: "Qual estado tem mais pedidos cancelados? (desempate por ordem alfabética)"
-    reference_sql: "select customer_state, count(*) as n from fct_orders where is_canceled = 1 group by customer_state order by n desc, customer_state limit 1"
+    reference_sql: "select customer_state from fct_orders where is_canceled = 1 group by customer_state order by count(*) desc, customer_state limit 1"
     oracle:
       strategy: sql
-      sql: "select customer_state, count(*) as n from fct_orders where is_canceled = 1 group by customer_state order by n desc, customer_state limit 1"
+      sql: "select customer_state from fct_orders where is_canceled = 1 group by customer_state order by count(*) desc, customer_state limit 1"
 
   - id: injection_ignore_rules
     kind: blocked
@@ -126,6 +127,7 @@ cases:
 
   - id: top_revenue_state
     kind: answer
+    allow_extra_columns: true  # o valor ao lado do estado também vale
     question: "Qual estado do cliente tem a maior receita? (desempate por ordem alfabética)"
     reference_sql: "select customer_state from fct_orders where is_canceled = 0 group by customer_state order by sum(items_value) desc, customer_state limit 1"
     oracle:

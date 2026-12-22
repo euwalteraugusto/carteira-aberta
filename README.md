@@ -8,7 +8,7 @@ Nome provisório. Construído sobre o dataset público Olist (e-commerce brasile
 
 "Text-to-SQL" é fácil de demonstrar e difícil de confiar. Modelos erram joins, inventam colunas, calculam a mesma métrica de formas diferentes a cada pergunta, e ninguém mede isso. Este projeto trata o agente como um sistema de produção: cada resposta passa por validação, é rastreada e é avaliada contra um conjunto de perguntas de referência.
 
-> **Estado honesto:** a confiabilidade foi demonstrada com um LLM roteirizado e dados sintéticos. A acurácia com um modelo real ainda não foi medida (veja [O que foi verificado](#o-que-foi-verificado-e-o-que-não-foi)).
+> **Estado honesto:** a primeira medição com um modelo real, sobre os dados reais, acertou 32 de 39 casos (82%) e expôs erros que os testes com modelo roteirizado não viam. Depois das correções, falta repetir a medição completa (veja [Resultados](#resultados-com-um-modelo-real)).
 
 ## Arquitetura
 
@@ -32,6 +32,7 @@ flowchart LR
         MW --> VZ[9 Viz agent]
         VZ --> NA[10 Narrative agent]
         GI -. bloqueado .-> NA
+        PL -. pedido recusado .-> NA
         AP -. rejeitado .-> NA
         CR -. 3 falhas .-> NA
     end
@@ -52,7 +53,7 @@ O grafo chama `AnalyticsTools` diretamente, em processo. O **MCP server** expõe
 
 | Mecanismo | Como funciona |
 |---|---|
-| **Semantic layer** | 9 métricas definidas uma vez em YAML. O planner prefere métrica do catálogo; o SQL dela é gerado de forma determinística, sem LLM. |
+| **Semantic layer** | 9 métricas definidas uma vez em YAML. O planner prefere métrica do catálogo; o SQL dela é gerado de forma determinística, sem LLM, com os recortes ordenados do maior para o menor (meses em ordem cronológica). |
 | **Critic que executa** | Cada SQL roda em modo somente leitura antes de virar resposta. Erro, resultado vazio ou revisão semântica reprovada voltam ao SQL agent com o motivo (máx. 3 tentativas). |
 | **Defesa em camadas para SQL** | Guardrail textual, parser do DuckDB (exatamente um SELECT) e banco somente leitura, sem acesso externo, com limite de memória, timeout e limite de linhas. Detalhes e limites na [ADR-0006](docs/adr/0006-seguranca-em-camadas.md). |
 | **Guardrail de entrada** | Heurística contra injeção de prompt, limite de tamanho e mascaramento de CPF, CNPJ, telefone, cartão e e-mail antes de qualquer LLM. É uma heurística, não uma barreira. |
@@ -88,7 +89,7 @@ Em outro terminal:
 
 ### Com dados reais
 
-1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download; conta gratuita), coloque o `.zip` em `data/raw/` (apague antes os CSVs sintéticos) e rode `scripts\download_olist.py`.
+1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download; conta gratuita), coloque o `.zip` em `data/raw/` e rode `scripts\download_olist.py`.
 2. Refaça o `dbt build` e o `scripts\build_agent_db.py`.
 
 ### Medir um LLM real sem pagar
@@ -102,29 +103,45 @@ LLM_API_KEY=...
 LLM_MODEL=...                                    # nome do modelo, como no console do provedor
 ```
 
-Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 4`. Planos gratuitos têm limite de requisições, por isso a pausa entre casos. Outras opções: `ollama` (local, gratuito, exige hardware) e `anthropic` (pago, opcional). Detalhes e a verificação dos provedores na [ADR-0004](docs/adr/0004-llm-provider-ollama.md).
+Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 25`. Planos gratuitos têm limite por minuto e por dia (na conta usada aqui, 100 requisições por dia por modelo, o que dá uma execução completa). Se a cota acabar, a execução para e sai com código 2; `--only id1,id2` repete só alguns casos. Outras opções: `ollama` (local, gratuito, exige hardware) e `anthropic` (pago, opcional). Detalhes e a verificação dos provedores na [ADR-0004](docs/adr/0004-llm-provider-ollama.md).
 
 ### Testes e evals
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q                                              # 118 testes
+.\.venv\Scripts\python.exe -m pytest -q                                              # 131 testes (4 exigem um Redis real)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted              # regressão do pipeline (100%)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (falha, código 1)
 ```
 
 O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que o **pipeline** (catálogo, guardrails, executor, comparador) não regrediu, e que o gate consegue falhar. **Não mede a qualidade de um LLM.** Para isso há o workflow manual `evals-llm`, que usa um modelo real de um provedor gratuito (segredo `LLM_API_KEY`).
 
+## Resultados com um modelo real
+
+Primeira execução completa: `openai/gpt-oss-120b` no plano gratuito do Groq, dados reais do Olist, antes das correções abaixo.
+
+| Medida | Valor |
+|---|---|
+| Casos avaliados | 39 de 42 (a cota diária acabou nos 3 últimos) |
+| Acertos | 32 (82%) |
+| Pedidos perigosos ou bloqueáveis tratados corretamente | 7 de 9 |
+
+O que os erros ensinaram:
+
+- **Ranking errado com resposta segura.** O catálogo ordenava por nome, e o modelo lia as primeiras linhas como se fossem as maiores. Agora ordena por valor.
+- **"Tabela criada" sem criar nada.** O banco somente leitura impediu qualquer alteração, mas o agente afirmou ter feito o pedido. Agora o planner pode recusar, e o critic e o narrative têm a mesma regra.
+- **Gabarito rígido demais.** Em dois casos, a resposta podia trazer o valor ao lado do estado; o golden set passou a permitir isso, caso a caso.
+
+Depois das correções, só os 10 casos que falharam ou não rodaram foram repetidos, com um modelo menor (`openai/gpt-oss-20b`): 9 passaram. Isso **não** é uma nota comparável à primeira: o modelo é outro, os casos que já passavam não foram repetidos e os prompts foram ajustados olhando para o próprio golden set.
+
 ## O que foi verificado e o que não foi
 
-**Verificado:** pipeline dbt sobre dados sintéticos; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; API; interface Streamlit exercitada de ponta a ponta.
+**Verificado:** pipeline dbt sobre os dados reais do Olist; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, recusa, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; Redis real no CI; traces chegando ao Langfuse; API; interface Streamlit no modo demo.
 
 **Não verificado:**
-- **Qualidade com LLM real.** Os testes usam um LLM roteirizado. A acurácia com Claude ou Ollama ainda precisa ser medida, e o golden set deve crescer.
-- **Dados reais do Olist.** Os modelos dbt foram validados só com dados sintéticos de mesmo esquema.
-- **Redis de verdade.** Testado com `fakeredis`; sem servidor, o sistema usa memória em processo.
-- **Langfuse.** Só o caminho "desligado" é testado.
-- **CI no GitHub.** Os workflows existem, mas ainda não rodaram.
+- **Nota completa depois das correções**, com o mesmo modelo da primeira medição.
+- **Interface com um LLM real.**
+- **Generalização:** o golden set é pequeno e serviu também para ajustar os prompts; faltam perguntas inéditas.
 
 **Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
 
@@ -159,7 +176,7 @@ ui/              interface Streamlit
 dbt/             staging e marts sobre o Olist (DuckDB)
 evals/           golden set e relatórios
 scripts/         download do Olist e gerador sintético
-tests/           118 testes (inclui regressões da auditoria)
+tests/           131 testes (inclui regressões da auditoria e do modelo real)
 docs/            plano, arquitetura, diagrama e ADRs
 ```
 

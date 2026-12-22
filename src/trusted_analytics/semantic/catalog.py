@@ -60,8 +60,18 @@ class Catalog:
                 f"Métrica desconhecida: {name!r}. Disponíveis: {sorted(self._metrics)}"
             ) from None
 
-    def build_query(self, name: str, dimensions: list[str] | None = None, limit: int = 100) -> str:
-        """Gera o SQL da métrica. Só aceita dimensões declaradas no catálogo."""
+    def build_query(
+        self,
+        name: str,
+        dimensions: list[str] | None = None,
+        limit: int = 100,
+        order: str | None = None,
+    ) -> str:
+        """Gera o SQL da métrica. Só aceita dimensões declaradas no catálogo.
+
+        Sem `order`, séries por mês saem em ordem cronológica e os demais recortes do maior para o
+        menor valor, para que as primeiras linhas sejam o ranking. `order` ("asc"/"desc") força a
+        ordenação por valor."""
         metric = self.get(name)
         dims = dimensions or []
         for d in dims:
@@ -73,8 +83,17 @@ class Catalog:
         if not isinstance(limit, int) or not 1 <= limit <= 10_000:
             raise MetricError("limit deve ser um inteiro entre 1 e 10000.")
 
+        if order not in (None, "asc", "desc"):
+            raise MetricError("order deve ser 'asc' ou 'desc'.")
         select_dims = "".join(f"{d}, " for d in dims)
-        group_by = f" group by {', '.join(dims)} order by {', '.join(dims)}" if dims else ""
+        group_by = ""
+        if dims:
+            keys = ", ".join(dims)
+            if order is None and "purchase_month" in dims:
+                order_by = keys
+            else:
+                order_by = f"{metric.name} {order or 'desc'} nulls last, {keys}"
+            group_by = f" group by {keys} order by {order_by}"
         return (
             f"select {select_dims}{metric.expression} as {metric.name} "
             f"from {metric.table}{group_by} limit {limit}"

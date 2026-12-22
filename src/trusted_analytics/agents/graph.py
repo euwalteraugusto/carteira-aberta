@@ -12,7 +12,13 @@ from langgraph.types import Command
 
 from ..mcp_server.tools import AnalyticsTools
 from ..memory import InMemoryStore, MemoryStore
-from .nodes import Nodes, route_after_approval, route_after_critic, route_after_guardrail
+from .nodes import (
+    Nodes,
+    route_after_approval,
+    route_after_critic,
+    route_after_guardrail,
+    route_after_planner,
+)
 from .state import AgentState
 
 log = logging.getLogger(__name__)
@@ -48,7 +54,10 @@ def build_graph(
         {"recall_memory": "recall_memory", "narrative": "narrative"},
     )
     g.add_edge("recall_memory", "planner")
-    g.add_edge("planner", "schema_agent")
+    g.add_conditional_edges(
+        "planner", route_after_planner,
+        {"schema_agent": "schema_agent", "narrative": "narrative"},
+    )
     g.add_edge("schema_agent", "sql_agent")
     g.add_edge("sql_agent", "approval_gate")
     g.add_conditional_edges(
@@ -81,6 +90,7 @@ def _summarize(state: dict[str, Any], question: str, thread_id: str) -> dict[str
         status = "failed"
     return {
         "status": status,
+        "error_type": state.get("error_type", ""),
         "thread_id": thread_id,
         "question": question,
         "answer": state.get("answer", ""),
@@ -111,9 +121,10 @@ def run_question(
              "human_rejected": False, "critique": "", "blocked": "", "trace": []},
             cfg,
         )
-    except Exception:
+    except Exception as exc:
         log.exception("Falha ao executar o grafo")
-        state = {"question": question, "answer": INTERNAL_ERROR, "error": True}
+        state = {"question": question, "answer": INTERNAL_ERROR, "error": True,
+                 "error_type": type(exc).__name__}
     return _summarize(state, question, thread_id)
 
 
