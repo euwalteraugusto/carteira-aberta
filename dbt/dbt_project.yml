@@ -1,12 +1,24 @@
-name: olist_analytics
-version: "0.1.0"
+name: mercado_trabalho
+version: "0.2.0"
 config-version: 2
-profile: olist_analytics
+profile: mercado_trabalho
 
 model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+
+vars:
+  competencia_inicial: 202201  # meses anteriores só chegam por declaração atrasada: incompletos
+
+seeds:
+  mercado_trabalho:
+    cbo_ocupacoes:
+      +column_types: {cbo: varchar}
+    ocupacoes_ti:
+      +column_types: {cbo: varchar}
 
 models:
-  olist_analytics:
+  mercado_trabalho:
     staging:
       +materialized: view
     marts:

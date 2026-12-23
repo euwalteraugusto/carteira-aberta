@@ -1,8 +1,12 @@
 # Rode o dbt de dentro de dbt/:  dbt build --profiles-dir .
-olist_analytics:
+mercado_trabalho:
   target: dev
   outputs:
     dev:
       type: duckdb
-      path: ../data/warehouse/olist.duckdb
-      threads: 2
+      path: ../data/warehouse/caged.duckdb
+      threads: 1
+      settings:
+        memory_limit: 3GB
+        threads: 3
+        preserve_insertion_order: false
