@@ -8,7 +8,10 @@ __pycache__/
 
 # Segredos
 .env
+.env.*
+!.env.example
 *.key
+*.pem
 
 # Dados (nunca versionar os CSVs do Olist nem o warehouse gerado)
 data/raw/*
@@ -16,13 +19,25 @@ data/warehouse/*
 !data/raw/.gitkeep
 !data/warehouse/.gitkeep
 
+# Bancos DuckDB gerados
+*.duckdb
+*.duckdb.wal
+
 # dbt
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+dbt/.user.yml
 
 # Editor / SO
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Relatórios de eval
+evals/reports/*
+!evals/reports/.gitkeep
+
+# Notas pessoais (estudo e divulgação): ficam só na máquina
+notas/

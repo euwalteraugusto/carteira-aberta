@@ -1,0 +1,51 @@
+name: evals-llm
+
+# Manual: mede um LLM real contra o golden set (acurácia, custo em tokens, latência).
+# Funciona com qualquer provedor de API compatível com a da OpenAI, inclusive os de plano
+# gratuito (Groq, OpenRouter, Google AI Studio). Crie o segredo LLM_API_KEY no repositório
+# (Settings > Secrets and variables > Actions). Planos gratuitos têm limite de requisições:
+# por isso há uma pausa entre os casos.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "URL base da API (ex.: https://api.groq.com/openai/v1)"
+        required: true
+      model:
+        description: "Nome do modelo, como aparece no console do provedor"
+        required: true
+      pause:
+        description: "Segundos de pausa entre casos"
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dbt,agents,memory,dev]"
+      - name: Dados sintéticos e dbt build
+        run: |
+          python scripts/generate_synthetic_olist.py
+          cd dbt && dbt build --profiles-dir . && cd ..
+          python scripts/build_agent_db.py
+      - name: Eval com LLM real (informativo, não bloqueia)
+        env:
+          LLM_BASE_URL: ${{ inputs.base_url }}
+          LLM_MODEL: ${{ inputs.model }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: python -m trusted_analytics.evals --provider openai_compat --pause "${{ inputs.pause }}" --min-accuracy 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports-llm
+          path: evals/reports/

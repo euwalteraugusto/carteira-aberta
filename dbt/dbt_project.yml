@@ -1,0 +1,13 @@
+name: olist_analytics
+version: "0.1.0"
+config-version: 2
+profile: olist_analytics
+
+model-paths: ["models"]
+
+models:
+  olist_analytics:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

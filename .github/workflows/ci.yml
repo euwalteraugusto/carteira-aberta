@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Redis real e gratuito dentro do CI: os testes de memória e cache rodam contra ele
+    # (localmente usam fakeredis).
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar dependências
+        run: pip install -e ".[dbt,agents,memory,observability,api,ui,dev]"
+      - name: Lint
+        run: ruff check src tests scripts ui
+      - name: Dados sintéticos e dbt build
+        run: |
+          python scripts/generate_synthetic_olist.py
+          cd dbt && dbt build --profiles-dir . && cd ..
+          python scripts/build_agent_db.py
+      # O CI define CI=true: testes pulados contam como falha (ver tests/conftest.py).
+      - name: Testes (unitários e de integração)
+        run: python -m pytest -q
+      # Atenção: o oráculo offline vem do próprio golden set. Este passo prova que o PIPELINE
+      # (catálogo, guardrails, executor, comparador) não regrediu. Não mede qualidade de LLM;
+      # para isso existe o workflow manual evals-llm.yml.
+      - name: Regressão do pipeline (oráculo offline)
+        run: python -m trusted_analytics.evals --provider scripted --min-accuracy 0.95
+      - name: Prova de que o gate falha (regressão simulada deve sair com código 1)
+        run: |
+          set +e
+          python -m trusted_analytics.evals --provider scripted --degraded --min-accuracy 0.95
+          code=$?
+          if [ "$code" -ne 1 ]; then echo "Esperado código 1, obtido $code"; exit 1; fi
+      - name: Guardar relatórios dos evals
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: evals/reports/
+          if-no-files-found: ignore

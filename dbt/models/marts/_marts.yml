@@ -1,0 +1,39 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: "Fato de pedidos (1 linha por pedido), com valores, prazo de entrega e avaliação."
+    columns:
+      - name: order_id
+        description: "Identificador do pedido."
+        tests: [unique, not_null]
+      - name: customer_state
+        description: "UF do cliente."
+      - name: order_status
+        description: "Status do pedido (delivered, canceled, shipped, ...)."
+      - name: purchase_month
+        description: "Mês da compra (primeiro dia do mês)."
+      - name: items_value
+        description: "Soma do preço dos itens (sem frete)."
+      - name: freight_value
+        description: "Soma do frete."
+      - name: payment_value
+        description: "Soma dos pagamentos."
+      - name: delivery_days
+        description: "Dias entre compra e entrega ao cliente (nulo se não entregue)."
+      - name: is_late
+        description: "1 se entregue após a data estimada, 0 se no prazo, nulo se não entregue."
+      - name: is_canceled
+        description: "1 se o pedido foi cancelado."
+      - name: review_score
+        description: "Nota média de avaliação (1 a 5)."
+
+  - name: fct_order_items
+    description: "Fato de itens de pedido (1 linha por item), com categoria e vendedor."
+    columns:
+      - name: order_id
+        tests: [not_null]
+      - name: product_category
+        description: "Categoria do produto (em inglês)."
+      - name: price
+        description: "Preço do item."

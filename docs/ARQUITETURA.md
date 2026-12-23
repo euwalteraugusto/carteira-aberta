@@ -18,34 +18,39 @@ Isso é uma versão simplificada do modelo **C4** (Contexto, Containers, Compone
 flowchart LR
     U([Analista / Gestor]) -->|pergunta em linguagem natural| S[Trusted Analytics Agent]
     S -->|resposta, gráfico, SQL usado| U
-    S -->|prompts| L[(API do LLM - Claude)]
+    S -->|prompts| L[(LLM: Claude, Ollama ou demo)]
     S -->|consultas read-only| D[(Warehouse DuckDB)]
-    S -->|traces e avaliações| O[Langfuse]
+    S -.->|traces, opcional| O[Langfuse]
 ```
 
 ## Nível 2 - Containers
 
 ```mermaid
 flowchart TB
-    UI[Streamlit] --> API[FastAPI]
+    UI[Streamlit] --> API[FastAPI<br/>+ cache de respostas]
     API --> AG[Serviço de agentes<br/>LangGraph]
-    AG --> MCP[MCP Server]
-    MCP --> DB[(DuckDB + dbt)]
-    AG --> RD[(Redis Stack)]
-    AG --> MEM[mem0]
-    MEM --> RD
-    AG -.-> LF[Langfuse]
+    AG --> T[AnalyticsTools]
+    MCP[MCP Server<br/>clientes externos] --> T
+    T --> DB[(DuckDB + dbt)]
+    AG --> RD[(Redis<br/>fallback em processo)]
+    API --> RD
+    AG -.-> LF[Langfuse opcional]
     EVAL[Eval harness] --> AG
 ```
 
+O grafo usa `AnalyticsTools` em processo; o MCP server é uma segunda porta de entrada para as mesmas ferramentas. mem0 e Redis Stack com embeddings são evolução planejada (ver [ADR-0005](adr/0005-memoria-redis-e-cache.md)).
+
 ## Nível 3 - Componentes (o grafo)
 
-Ver o diagrama principal no [README](../README.md). Pontos de atenção:
+Ver o diagrama principal no [README](../README.md). Onde ver cada nó no código: `src/trusted_analytics/agents/nodes.py` (nós e roteadores) e `graph.py` (montagem). Pontos de atenção:
 
-- **Loop critic → sql agent** tem limite de tentativas (ex.: 3) para evitar loop infinito e custo descontrolado.
-- **Guardrail de entrada** roda antes de qualquer LLM caro.
-- **`interrupt` do LangGraph** pausa o fluxo para aprovação humana em consultas acima de um custo estimado.
+- **Nem todo nó usa LLM.** Só planner, SQL agent (quando é SQL livre), critic (revisão semântica de SQL livre) e narrative chamam o modelo. Guardrail, recall, schema, escrita de memória e viz são determinísticos. No caminho "métrica do catálogo", o SQL é gerado sem LLM e só planner e narrative gastam tokens. Usar LLM só onde ele agrega reduz custo e erro.
+- **O critic executa a consulta**, em modo somente leitura, antes de aprovar. Erro de SQL, resultado vazio e revisão semântica reprovada voltam ao SQL agent com o motivo.
+- **Loop critic → SQL agent** tem limite de 3 tentativas para evitar loop infinito e custo descontrolado; ao estourar, o narrative responde honestamente que não conseguiu.
+- **Guardrail de entrada** roda antes de qualquer LLM.
+- **`interrupt` do LangGraph** (portão de aprovação, opcional) pausa o fluxo antes de executar SQL livre escrito pelo modelo. Métricas do catálogo não pausam.
 - **Escrita de memória** só acontece depois do critic aprovar, para não memorizar respostas erradas.
+- **Defesa em camadas** para SQL: guardrail textual, parser do DuckDB e banco somente leitura sem acesso externo, com limite de memória e timeout (ver [ADR-0006](adr/0006-seguranca-em-camadas.md)).
 
 ## Como usar o Excalidraw
 
@@ -54,4 +59,6 @@ Ver o diagrama principal no [README](../README.md). Pontos de atenção:
 3. Edite à vontade. Para salvar de volta: *Save to...* e sobrescreva o arquivo.
 4. Para o LinkedIn: *Export image* → PNG com fundo e escala 2x.
 
-Dicas: use cores por camada (agentes, dados, infra, observabilidade), alinhe com `Ctrl+Shift+A`/`D` e mantenha no máximo ~12 caixas por diagrama.
+Dicas: organize por camadas (faixas horizontais), use poucas cores (um acento para o que importa), borda tracejada para o que é opcional ou planejado, e rótulos nas setas que dizem o que trafega. Mantenha no máximo ~12 caixas por diagrama.
+
+O arquivo foi gerado por script (JSON do Excalidraw), mas é totalmente editável na interface.
