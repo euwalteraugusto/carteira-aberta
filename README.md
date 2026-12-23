@@ -148,7 +148,7 @@ O caso que ainda falha é "preço médio dos itens vendidos": o agente excluiu o
 
 O que os erros da primeira medição ensinaram:
 
-- **Ranking errado com resposta segura.** O catálogo ordenava por nome, e o modelo lia as primeiras linhas como se fossem as maiores. Agora ordena por valor.
+- **Ranking errado com resposta segura.** O catálogo ordenava por nome e o texto só recebia as 20 primeiras linhas: São Paulo, 26º em ordem alfabética, ficava de fora, e o Rio de Janeiro virou "o maior". Agora ordena por valor.
 - **"Tabela criada" sem criar nada.** O banco somente leitura impediu qualquer alteração, mas o agente afirmou ter feito o pedido. Agora o planner pode recusar, e o critic e o narrative têm a mesma regra.
 - **Gabarito rígido demais.** Em dois casos, a resposta podia trazer o valor ao lado do estado; o golden set passou a permitir isso, caso a caso.
 
