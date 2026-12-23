@@ -9,17 +9,17 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 | Componente | Estado | Observação |
 |---|---|---|
 | Dados e semantic layer | pronto | dbt + DuckDB, 9 métricas; validado com os dados reais do Olist |
-| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado e medido uma vez com modelo real |
+| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado e medido com modelo real (41 de 42 casos) |
 | Segurança em camadas | pronto | ver ADR-0006, com limites documentados |
 | Memória e cache | pronto com ressalvas | Redis real testado no CI; recall por palavras; mem0 planejado |
 | Eval harness e CI | pronto com ressalvas | o gate offline mede o pipeline, não um LLM |
-| API e interface | pronto | verificados no modo demo |
+| API e interface | pronto | verificados no modo demo e com modelo real |
 
 ## Próximos passos
 
 1. ~~Dados reais~~ **Feito.**
-2. **LLM real:** primeira medição feita (README). Falta repetir completa após as correções e criar perguntas inéditas, fora do ajuste de prompts.
-3. **Publicar:** criar o repositório remoto, abrir PR e ver o CI rodar; configurar o segredo `LLM_API_KEY` para o workflow `evals-llm`.
+2. **LLM real:** medição completa repetida após as correções (README). Falta criar perguntas inéditas, fora do ajuste de prompts.
+3. ~~Publicar~~ **Feito.** Opcional: configurar o segredo `LLM_API_KEY` para o workflow `evals-llm`.
 4. **Langfuse:** traces validados; falta enviar os scores dos evals.
 5. ~~Redis real~~ **Feito** no CI.
 6. **Busca semântica:** trocar o recall por palavras por embeddings (mem0 ou Redis Stack), o que também permitiria cache semântico.

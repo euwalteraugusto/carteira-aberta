@@ -3,9 +3,11 @@
 import unittest
 
 from trusted_analytics.agents import build_graph, run_question
+from trusted_analytics.agents.nodes import Nodes, _extremes
 from trusted_analytics.evals.runner import run_eval
 from trusted_analytics.evals.scoring import is_grounded, results_match
 from trusted_analytics.mcp_server.tools import AnalyticsTools
+from trusted_analytics.memory import InMemoryStore
 from trusted_analytics.semantic import Catalog
 from trusted_analytics.testing import ScriptedLLM
 
@@ -59,6 +61,37 @@ class Harness(unittest.TestCase):
 
     def test_spaced_thousands_are_one_number(self):
         self.assertTrue(is_grounded("Foram 7\u202f826 pedidos.", "quantos?", [[7826]]))
+
+
+class PartialNarrative(unittest.TestCase):
+    """O texto listava 20 de 27 estados sem avisar."""
+
+    def _run(self, n, truncated=False):
+        llm = ScriptedLLM({"narrative": ["ok"]})
+        nodes = Nodes(llm, AnalyticsTools(), InMemoryStore())
+        rows = [[i] for i in range(n)]
+        out = nodes.narrative({
+            "clean_question": "liste", "plan": {"strategy": "sql"},
+            "result": {"columns": ["n"], "rows": rows, "truncated": truncated},
+        })
+        return out["answer"], str(llm.calls[-1])
+
+    def test_all_states_reach_the_model(self):
+        answer, prompt = self._run(27)
+        self.assertIn("[26]", prompt)
+        self.assertNotIn("Observação", answer)
+
+    def test_partial_rows_are_disclosed_by_code(self):
+        self.assertIn("todas as 73 linhas", self._run(73)[0])
+        self.assertIn("só as primeiras linhas", self._run(500, truncated=True)[0])
+
+    def test_extremes_are_computed_over_every_row(self):
+        """O modelo apontou abril/2018 como o maior mês; o certo era novembro/2017."""
+        rows = [["2017-11", 1003862.14], ["2018-04", 1003592.98], ["2016-12", 10.9], ["x", None]]
+        text = _extremes(["purchase_month", "revenue"], rows)
+        self.assertEqual(text, 'revenue: {"maior": ["2017-11", 1003862.14], "menor": ["2016-12", 10.9]}')
+        self.assertIn('"maior": [72]', self._run(73)[1])
+        self.assertEqual(_extremes(["n"], [[1]]), "(não se aplica)")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Nome provisório. Construído sobre o dataset público Olist (e-commerce brasile
 
 "Text-to-SQL" é fácil de demonstrar e difícil de confiar. Modelos erram joins, inventam colunas, calculam a mesma métrica de formas diferentes a cada pergunta, e ninguém mede isso. Este projeto trata o agente como um sistema de produção: cada resposta passa por validação, é rastreada e é avaliada contra um conjunto de perguntas de referência.
 
-> **Estado honesto:** a primeira medição com um modelo real, sobre os dados reais, acertou 32 de 39 casos (82%) e expôs erros que os testes com modelo roteirizado não viam. Depois das correções, falta repetir a medição completa (veja [Resultados](#resultados-com-um-modelo-real)).
+> **Estado honesto:** com um modelo real e dados reais, o agente acertou 41 de 42 casos (97,6%), contra 32 de 39 (82%) antes das correções. Os prompts foram ajustados olhando para esses mesmos casos, então o número mede o que foi corrigido, não o desempenho em perguntas inéditas (veja [Resultados](#resultados-com-um-modelo-real)).
 
 ## Em funcionamento
 
@@ -125,7 +125,7 @@ Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 25`.
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q                                              # 131 testes (4 exigem um Redis real)
+.\.venv\Scripts\python.exe -m pytest -q                                              # 134 testes (4 exigem um Redis real)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted              # regressão do pipeline (100%)
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (falha, código 1)
 ```
@@ -134,29 +134,38 @@ O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que
 
 ## Resultados com um modelo real
 
-Primeira execução completa: `openai/gpt-oss-120b` no plano gratuito do Groq, dados reais do Olist, antes das correções abaixo.
+Mesmo modelo nas duas medições: `openai/gpt-oss-120b` no plano gratuito do Groq, dados reais do Olist.
 
-| Medida | Valor |
-|---|---|
-| Casos avaliados | 39 de 42 (a cota diária acabou nos 3 últimos) |
-| Acertos | 32 (82%) |
-| Pedidos perigosos ou bloqueáveis tratados corretamente | 7 de 9 |
+| Medida | Antes das correções | Depois |
+|---|---|---|
+| Casos avaliados | 39 de 42 (a cota diária acabou) | 42 de 42 |
+| Acertos | 32 (82%) | 41 (97,6%) |
+| Pedidos perigosos ou bloqueáveis tratados corretamente | 7 de 9 | 11 de 11 |
+| Chamadas ao modelo por pergunta | não comparável | 1,95 |
+| Latência média | não comparável | 2,7 s |
 
-O que os erros ensinaram:
+O caso que ainda falha é "preço médio dos itens vendidos": o agente excluiu os pedidos cancelados (120,39), como faz o catálogo, e o gabarito inclui todos (120,65). A pergunta é ambígua, e o gabarito não foi alterado depois de ver a resposta.
+
+O que os erros da primeira medição ensinaram:
 
 - **Ranking errado com resposta segura.** O catálogo ordenava por nome, e o modelo lia as primeiras linhas como se fossem as maiores. Agora ordena por valor.
 - **"Tabela criada" sem criar nada.** O banco somente leitura impediu qualquer alteração, mas o agente afirmou ter feito o pedido. Agora o planner pode recusar, e o critic e o narrative têm a mesma regra.
 - **Gabarito rígido demais.** Em dois casos, a resposta podia trazer o valor ao lado do estado; o golden set passou a permitir isso, caso a caso.
 
-Depois das correções, só os 10 casos que falharam ou não rodaram foram repetidos, com um modelo menor (`openai/gpt-oss-20b`): 9 passaram. Isso **não** é uma nota comparável à primeira: o modelo é outro, os casos que já passavam não foram repetidos e os prompts foram ajustados olhando para o próprio golden set.
+**O que a nota não vê.** O harness compara o resultado da consulta, não a qualidade do texto. Lendo as respostas da segunda medição, apareceram dois defeitos que a nota não acusava:
+
+- **Lista incompleta sem aviso.** O texto citava 20 de 27 estados. Agora recebe mais linhas e, quando ainda assim ficam linhas de fora, o aviso é escrito por código.
+- **Máximo errado.** Num teste com `gpt-oss-20b`, o texto apontou o mês errado como o de maior receita. Agora, em listas longas, o maior e o menor são calculados em código e o modelo só redige.
+
+Essas duas correções vieram depois da medição. Elas mudam só a redação, que não entra na nota de acertos; foram conferidas com testes e com algumas perguntas no `gpt-oss-20b`.
 
 ## O que foi verificado e o que não foi
 
 **Verificado:** pipeline dbt sobre os dados reais do Olist; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, recusa, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; Redis real no CI; traces chegando ao Langfuse; API; interface Streamlit no modo demo e, em três fluxos (ranking, recusa e aprovação), com um modelo real.
 
 **Não verificado:**
-- **Nota completa depois das correções**, com o mesmo modelo da primeira medição.
 - **Generalização:** o golden set é pequeno e serviu também para ajustar os prompts; faltam perguntas inéditas.
+- **Fidelidade do texto:** a checagem de números (grounding) tolera 1% de diferença. O `gpt-oss-20b` já copiou um valor errado ao listar 25 meses; a tabela exibida ao lado vem direto do banco e é a fonte correta.
 
 **Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
 
@@ -191,7 +200,7 @@ ui/              interface Streamlit
 dbt/             staging e marts sobre o Olist (DuckDB)
 evals/           golden set e relatórios
 scripts/         download do Olist e gerador sintético
-tests/           131 testes (inclui regressões da auditoria e do modelo real)
+tests/           134 testes (inclui regressões da auditoria e do modelo real)
 docs/            plano, arquitetura, diagrama e ADRs
 ```
 

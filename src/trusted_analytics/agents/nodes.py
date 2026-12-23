@@ -8,6 +8,7 @@ import json
 import re
 import time
 import unicodedata
+from decimal import Decimal
 from typing import Any, Literal
 
 from langgraph.types import interrupt
@@ -21,7 +22,8 @@ from .llm import LlmFormatError, ask_json, ask_text
 from .state import AgentState
 
 MAX_QUESTION_CHARS = 500
-SAMPLE_ROWS = 20
+# Cobre as dimensões por estado (27) e por mês (cerca de 25); acima disso a resposta avisa.
+NARRATIVE_ROWS = 60
 
 # Ordem importa: padrões mais específicos primeiro.
 _PII = [
@@ -83,6 +85,24 @@ def _traced(name: str):
         return wrapper
 
     return deco
+
+
+def _extremes(columns: list[str], rows: list[list[Any]]) -> str:
+    """Maior e menor linha por coluna numérica. Calculado aqui porque o modelo erra ao procurar
+    o máximo numa lista longa (apontou o mês errado como o de maior receita)."""
+    lines = []
+    for i, col in enumerate(columns):
+        valid = [
+            r for r in rows
+            if isinstance(r[i], (int, float, Decimal)) and not isinstance(r[i], bool)
+        ]
+        if len(valid) < 2 or len(valid) < sum(r[i] is not None for r in rows):
+            continue
+        high = max(valid, key=lambda r: r[i])
+        low = min(valid, key=lambda r: r[i])
+        dump = json.dumps({"maior": high, "menor": low}, default=str, ensure_ascii=False)
+        lines.append(f"{col}: {dump}")
+    return "; ".join(lines) or "(não se aplica)"
 
 
 class Nodes:
@@ -331,15 +351,26 @@ class Nodes:
                 definition = self.tools.catalog.get(plan["metric"]).description
             except MetricError:
                 definition = ""
+        rows = result["rows"]
+        sent = rows[:NARRATIVE_ROWS]
+        extremes = _extremes(result["columns"], rows) if len(rows) > 10 else "(lista curta)"
         user = (
             f"Pergunta: {state['clean_question']}\n"
             f"Definição oficial da métrica: {definition or '(consulta livre)'}\n"
             f"Colunas: {result['columns']}\n"
-            f"Linhas (até {SAMPLE_ROWS}): "
-            f"{json.dumps(result['rows'][:SAMPLE_ROWS], default=str, ensure_ascii=False)}\n"
+            f"Linhas enviadas ({len(sent)} de {len(rows)}): "
+            f"{json.dumps(sent, default=str, ensure_ascii=False)}\n"
+            f"Extremos já calculados sobre {len(rows)} linhas: "
+            f"{extremes}\n"
             f"Resultado truncado: {result['truncated']}"
         )
-        return {"answer": ask_text(self.llm, "narrative", prompts.NARRATIVE, user)}
+        answer = ask_text(self.llm, "narrative", prompts.NARRATIVE, user)
+        # Por código: o aviso não pode depender do modelo.
+        if result["truncated"]:
+            answer += "\n\nObservação: este texto considera só as primeiras linhas do resultado."
+        elif len(rows) > len(sent):
+            answer += f"\n\nObservação: o texto não detalha todas as {len(rows)} linhas do resultado."
+        return {"answer": answer}
 
 
 # ---- roteadores ------------------------------------------------------------------------
