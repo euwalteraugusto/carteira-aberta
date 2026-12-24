@@ -79,9 +79,11 @@ def fetch(remote: str, target: Path, attempts: int = 8) -> None:
                         ftp.retrbinary(f"RETR {remote}", fh.write, rest=done or None)
                 if size is None or target.stat().st_size == size:
                     return
-        except ftplib.error_perm:
-            raise  # arquivo inexistente: repetir não resolve
         except (OSError, EOFError, ftplib.Error) as exc:
+            # 550 costuma ser arquivo inexistente (repetir não resolve), mas este servidor também
+            # o usa para um timeout interno: "550 The semaphore timeout period has expired".
+            if isinstance(exc, ftplib.error_perm) and "timeout" not in str(exc).lower():
+                raise
             print(f"  {target.name}: tentativa {attempt} falhou ({exc})", file=sys.stderr)
             time.sleep(min(60, 5 * attempt))
     raise RuntimeError(f"não foi possível baixar {remote}")
