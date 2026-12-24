@@ -1,0 +1,35 @@
+/* Peças do LinkedIn: mesma identidade da página, em tamanho fixo */
+*{animation:none!important;transition:none!important}
+@page{size:1080px 1350px;margin:0}
+html,body{margin:0;background:none;overflow:visible}
+body{font-size:34px;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{width:1080px;height:1350px;padding:76px 84px 64px;display:flex;flex-direction:column;overflow:hidden;position:relative;break-after:page;break-inside:avoid}
+.pg:last-of-type{break-after:auto}
+.pg h1{font-size:85px;line-height:.99}.pg h2{font-size:74px;line-height:1.02}
+.pg p{max-width:none;margin:26px 0 0}
+.pg .corpo{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding-block:30px}
+.pg .pe{display:flex;justify-content:space-between;align-items:baseline;font-size:25px}
+.pg .pe .marca{font-size:29px}
+.carimbo{mix-blend-mode:normal;font-size:50px;border-width:7px;border-radius:13px;padding:14px 28px 10px}
+.carimbo small{font-size:26px}
+.capa .carimbo{color:#fff}
+.colunas{height:590px;margin:0;gap:22px}.colunas>div{font-size:30px}.colunas b{font-size:33px;margin-bottom:10px}.colunas i{max-width:none;border-radius:7px 7px 0 0}.colunas span{margin-top:12px}
+.halteres>div{grid-template-columns:150px 1fr 110px;padding:27px 0;font-size:31px;border-width:2px}
+.halteres b{font-size:38px}
+.trilho{height:40px}.trilho u{top:17px;height:7px}.trilho i{top:2px;width:36px;height:36px;margin-left:-18px;box-shadow:0 0 0 4px #fff}
+.chave{font-size:31px}.chave i{width:24px;height:24px;margin-right:12px;vertical-align:-3px}.chave .m{margin-left:36px}
+.cartao{background:#f8faff;color:var(--tinta);border-radius:20px;outline:18px solid var(--azul);padding:34px 48px 40px;position:relative}
+.cartao .carimbo{position:absolute;right:44px;bottom:70px;margin:0;font-size:44px}
+.cartao #campos{margin:0}.cartao #campos div{padding:15px 0 9px;border-width:2px}.cartao #campos dt{font-size:27px}.cartao #campos dd{font-size:38px}.cartao #campos .forte dd{font-size:104px}
+.ficha{gap:26px;padding:36px 40px;border-radius:20px}.ficha .resposta{font-size:38px}
+.passos{gap:11px}.passos li{font-size:27px;padding:8px 17px;border-radius:9px}
+.ficha .carimbo{color:var(--carimbo);margin:0 0 6px 10px}
+.fala{border:3px solid #6f7fd6;border-radius:18px;padding:28px 36px;font-weight:600;font-size:37px;line-height:1.3}
+.estados{gap:13px}.estados span{font-size:36px;border-radius:11px}.estados .fora{border-width:3px}.estados .sp{outline-width:6px}.estados p{font-size:29px;margin-top:20px}
+.pg ul{list-style:none;padding:0;margin:44px 0 0}.pg li{border-bottom:2.5px solid var(--linha);padding:0 0 22px;margin:0}.pg li+li{margin-top:22px}.pg .passos li{border:0;padding:8px 17px}.pg .passos li+li{margin:0}.pg .passos{margin:0}
+.pg svg{display:block;overflow:visible;flex:none}
+
+.og{width:1200px;height:627px;padding:52px 60px 40px;position:relative;overflow:hidden}
+.og h1{font-size:73px;width:900px}.og .marca{font-size:27px;margin-bottom:26px}
+.og .carimbo{position:absolute;right:46px;top:262px;font-size:29px;border-width:5px;margin:0;padding:9px 18px 6px}.og .carimbo small{font-size:19px}
+.og svg{position:absolute;left:60px;bottom:26px}

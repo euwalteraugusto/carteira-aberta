@@ -39,8 +39,8 @@ jobs:
         run: ruff check src tests scripts ui
       - name: Dados sintéticos e dbt build
         run: |
-          python scripts/generate_synthetic_olist.py
-          cd dbt && dbt build --profiles-dir . && cd ..
+          python scripts/generate_synthetic_caged.py
+          cd dbt && CAGED_DIR=../data/raw/caged_sintetico dbt build --profiles-dir . && cd ..
           python scripts/build_agent_db.py
       # O CI define CI=true: testes pulados contam como falha (ver tests/conftest.py).
       - name: Testes (unitários e de integração)

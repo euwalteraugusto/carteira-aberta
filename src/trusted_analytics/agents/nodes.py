@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ..mcp_server.tools import AnalyticsTools
 from ..memory import MemoryStore
 from ..semantic import MetricError
+from ..semantic.catalog import TIME_DIMENSIONS
 from . import prompts
 from .llm import LlmFormatError, ask_json, ask_text
 from .state import AgentState
@@ -61,12 +62,13 @@ class Plan(BaseModel):
     strategy: Literal["metric", "sql", "refuse"]
     metric: str | None = None
     dimensions: list[str] = Field(default_factory=list)
+    filters: dict[str, Any] = Field(default_factory=dict)
     reasoning: str = ""
     order: Literal["asc", "desc"] | None = None
     top: int | None = Field(default=None, ge=1, le=100)
 
 
-REFUSAL = "só faço consultas de leitura sobre os pedidos; não altero dados nem leio arquivos ou configurações."
+REFUSAL = "só faço consultas de leitura sobre emprego e salários; não altero dados nem leio arquivos ou configurações."
 
 
 def _traced(name: str):
@@ -170,6 +172,13 @@ class Nodes:
             plan = Plan(**ask_json(self.llm, "planner", system, state["clean_question"]))
         except (LlmFormatError, ValidationError) as exc:
             plan = Plan(strategy="sql", reasoning=f"fallback (plano inválido: {exc})")
+        if "mes" in plan.dimensions:  # "mes" já contém o ano; os dois juntos repetem a informação
+            plan.dimensions = [d for d in plan.dimensions if d != "ano"]
+        # "Fora de TI" não é uma área de tecnologia. Comparar TI com o resto é papel de "em_ti".
+        metric = next((m for m in self.tools.catalog.list_metrics() if m.name == plan.metric), None)
+        if (metric and "em_ti" in metric.dimensions and "area_ti" in plan.dimensions
+                and not {"em_ti", "area_ti"} & plan.filters.keys()):
+            plan.filters["em_ti"] = "Sim"
         out: dict[str, Any] = {
             "plan": plan.model_dump(),
             "_detail": {"strategy": plan.strategy, "metric": plan.metric},
@@ -205,6 +214,7 @@ class Nodes:
                     plan.get("dimensions") or [],
                     plan.get("top") or self.tools.settings.sql_max_rows + 1,
                     plan.get("order"),
+                    plan.get("filters"),
                 )
                 return {"sql": sql, "_detail": {"source": "catalog"}}
             except MetricError as exc:
@@ -273,6 +283,8 @@ class Nodes:
             return reject(f"{result['error_type']}: {result['error']}")
         if result["row_count"] == 0:
             return reject("A consulta retornou 0 linhas; revise filtros e joins.")
+        if all(cell is None for row in result["rows"] for cell in row):
+            return reject("O resultado veio vazio: nenhum registro atende aos filtros.")
 
         if state["plan"]["strategy"] == "sql":  # SQL livre passa por revisão semântica
             sample = json.dumps(result["rows"][:5], default=str, ensure_ascii=False)
@@ -305,7 +317,8 @@ class Nodes:
         if plan["strategy"] == "metric":
             fact = (
                 f"Para perguntas parecidas, a métrica {plan['metric']} "
-                f"com dimensões {plan.get('dimensions') or []} respondeu bem."
+                f"com dimensões {plan.get('dimensions') or []} e filtros em "
+                f"{sorted(plan.get('filters') or {})} respondeu bem."
             )
         else:
             fact = f"Para perguntas parecidas, este SQL foi validado: {state['sql']}"
@@ -318,7 +331,7 @@ class Nodes:
         cols, rows = state["result"]["columns"], state["result"]["rows"]
         if len(rows) == 1 and len(cols) == 1:
             kind = "kpi"
-        elif len(cols) == 2 and cols[0] == "purchase_month":
+        elif len(cols) == 2 and cols[0] in TIME_DIMENSIONS:
             kind = "line"
         elif len(cols) == 2:
             kind = "bar"
@@ -353,19 +366,25 @@ class Nodes:
                 definition = ""
         rows = result["rows"]
         sent = rows[:NARRATIVE_ROWS]
-        extremes = _extremes(result["columns"], rows) if len(rows) > 10 else "(lista curta)"
+        # Só em listas longas: nas curtas o modelo não erra, e o rótulo acabava citado no texto.
+        extremes = (
+            f"Maior e menor de todas as {len(rows)} linhas: {_extremes(result['columns'], rows)}\n"
+            if len(rows) > 10 else ""
+        )
         user = (
             f"Pergunta: {state['clean_question']}\n"
             f"Definição oficial da métrica: {definition or '(consulta livre)'}\n"
+            f"Filtros aplicados: {json.dumps(plan.get('filters') or {}, ensure_ascii=False)}\n"
             f"Colunas: {result['columns']}\n"
             f"Linhas enviadas ({len(sent)} de {len(rows)}): "
             f"{json.dumps(sent, default=str, ensure_ascii=False)}\n"
-            f"Extremos já calculados sobre {len(rows)} linhas: "
-            f"{extremes}\n"
+            f"{extremes}"
             f"Resultado truncado: {result['truncated']}"
         )
         answer = ask_text(self.llm, "narrative", prompts.NARRATIVE, user)
-        # Por código: o aviso não pode depender do modelo.
+        # Por código: nem a troca de "média" por "mediana" nem o aviso podem depender do modelo.
+        if "mediano" in (plan.get("metric") or ""):
+            answer = answer.replace("em média", "na mediana").replace("Em média", "Na mediana")
         if result["truncated"]:
             answer += "\n\nObservação: este texto considera só as primeiras linhas do resultado."
         elif len(rows) > len(sent):

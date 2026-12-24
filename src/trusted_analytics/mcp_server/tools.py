@@ -67,9 +67,13 @@ class AnalyticsTools:
 
     @_safe
     def query_metric(
-        self, metric: str, dimensions: list[str] | None = None, limit: int = 100
+        self,
+        metric: str,
+        dimensions: list[str] | None = None,
+        limit: int = 100,
+        filters: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        sql = self.catalog.build_query(metric, dimensions, limit)
+        sql = self.catalog.build_query(metric, dimensions, limit, filters=filters)
         return warehouse.run_readonly(self.settings, sql)
 
     @_safe

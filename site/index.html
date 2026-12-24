@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carteira Aberta</title>
+<meta name="description" content="O que 58 meses de dados oficiais dizem sobre o emprego em tecnologia no Brasil, conferidos por um robô que mostra as contas.">
+<meta property="og:title" content="As contratações em TI começaram a cair antes do ChatGPT">
+<meta property="og:description" content="Abra a carteira da sua profissão: 58 meses de dados oficiais, com as contas à mostra.">
+<meta property="og:image" content="https://euwalteraugusto.github.io/carteira-aberta/capa.png">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<header class="capa band">
+  <nav>
+    <a class="marca" href="#topo" id="topo">Carteira Aberta</a>
+    <span class="links"><a href="#profissao">Sua profissão</a><a href="#achados">Achados</a><a href="#robo">O robô</a><a href="https://github.com/euwalteraugusto/carteira-aberta">Código</a></span>
+  </nav>
+  <div class="abertura">
+    <h1>As contratações em TI começaram a cair antes do ChatGPT</h1>
+    <div><div class="carimbo">CONFERIDO<small>58 meses de dados</small></div>
+    <p>Li que a IA está tirando vagas em tecnologia e fui conferir em 58 meses de dados oficiais. O maior tombo foi em 2023, e ele já vinha de 2022.</p></div>
+  </div>
+  <figure>
+    <svg id="furos" role="img" aria-label="Contratações em tecnologia por mês, de janeiro de 2022 a outubro de 2026"></svg>
+    <figcaption>Cada ponto cheio são mil contratações em TI com carteira assinada no mês. Os vazados mostram o que falta para a média do primeiro semestre de 2022.</figcaption>
+  </figure>
+</header>
+
+<section class="band papel" id="profissao">
+  <div class="titulo">
+    <h2>Abra a carteira da sua profissão</h2>
+    <p>Escolha um cargo e veja quantas pessoas foram contratadas, por quanto e onde se paga mais.</p>
+  </div>
+  <div class="escolha">
+    <label for="cargo">Cargo</label>
+    <select id="cargo"></select>
+    <button id="copiar" type="button">Copiar link desta carteira</button>
+  </div>
+  <article class="carteira" aria-live="polite">
+    <div class="folha">
+      <h3>Contrato de trabalho</h3>
+      <dl id="campos"></dl>
+      <div class="carimbo" id="selo"></div>
+    </div>
+    <div class="folha">
+      <h3 id="t-anos"></h3>
+      <div class="colunas" id="c-anos"></div>
+      <h3>Salário na contratação por idade, em 2026</h3>
+      <div class="barras" id="c-idades"></div>
+    </div>
+  </article>
+</section>
+
+<section class="band branco" id="achados">
+  <div class="achado">
+    <div>
+      <h2>2023 levou um quarto das contratações</h2>
+      <p>De janeiro a outubro, as contratações caíram 25% de 2022 para 2023. Depois subiram 8% até 2026, mas o saldo de vagas deste ano é o menor dos cinco.</p>
+      <div class="troca" role="group" aria-label="Medida do gráfico"><button type="button" data-m="adm" aria-pressed="true">Contratações</button><button type="button" data-m="saldo" aria-pressed="false">Saldo de vagas</button></div>
+    </div>
+    <div class="colunas grande" id="c-tombo"></div>
+  </div>
+  <div class="achado">
+    <div>
+      <h2>Os jovens não sumiram</h2>
+      <p>A fatia de quem tem 18 a 24 anos cresceu no total de TI. Em desenvolvimento, área mais ligada à escrita de código, ela encolheu um pouco.</p>
+    </div>
+    <svg id="c-jovens" role="img" aria-label="Fatia de jovens nas contratações de TI e de desenvolvimento, 2022 a 2026"></svg>
+  </div>
+  <div class="achado">
+    <div>
+      <h2>A diferença entre homens e mulheres abre depois dos 25</h2>
+      <p>No cargo de analista de desenvolvimento de sistemas, os dois entram quase iguais até os 24 anos. Dos 25 aos 49, elas entram ganhando de 13% a 15% menos. O dado não registra experiência.</p>
+      <p class="chave"><i class="h"></i>Homens <i class="m"></i>Mulheres</p>
+    </div>
+    <div class="halteres" id="c-gap"></div>
+  </div>
+</section>
+
+<section class="band noite" id="robo">
+  <div class="titulo">
+    <h2>Quem faz as contas é um robô. Quem confere, também.</h2>
+    <p>Dez etapas entre a pergunta e a resposta. A fórmula vem de um catálogo, o SQL roda só em leitura e nada é carimbado sem execução. Estas são respostas reais, gravadas.</p>
+  </div>
+  <div class="mesa">
+    <div class="perguntas" id="perguntas"></div>
+    <div class="ficha" id="ficha" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="band rubro">
+  <div class="achado">
+    <div>
+      <h2>Um dia ele errou com toda a confiança</h2>
+      <p>Na primeira versão, com dados de vendas, perguntei qual estado vendia mais. Ele cravou: Rio de Janeiro. A resposta certa era São Paulo.</p>
+      <p>O texto só recebia as 20 primeiras linhas, em ordem alfabética. São Paulo é a 26ª. Agora a lista chega ordenada por valor, e o maior e o menor são calculados por código.</p>
+    </div>
+    <div class="estados" id="estados" role="img" aria-label="Os 27 estados em ordem alfabética: o robô só via os 20 primeiros, e São Paulo era o 26º"></div>
+  </div>
+</section>
+
+<section class="band papel" id="limites">
+  <div class="achado">
+    <div>
+      <h2>O número bate com o do governo</h2>
+      <p>Para outubro de 2026, o projeto chega aos mesmos valores da divulgação oficial. Um teste repete essa conferência a cada montagem.</p>
+      <dl class="oficial"><dt>Contratações</dt><dd>2.107.702</dd><dt>Desligamentos</dt><dd>2.104.431</dd><dt>Salário médio de admissão</dt><dd>R$ 2.420,63</dd></dl>
+    </div>
+    <div>
+      <h2>E o que ele não prova</h2>
+      <ul>
+        <li><b>A causa.</b> Dá para ver o que mudou e quando, não se foi a IA, os juros ou outro motivo.</li>
+        <li><b>PJ, autônomos e informais.</b> A base só registra carteira assinada.</li>
+        <li><b>O salário de quem já está empregado.</b> Só o de quem foi contratado.</li>
+        <li><b>O nível da vaga.</b> Não há júnior ou sênior; a idade é uma aproximação.</li>
+        <li><b>O fim de 2026.</b> Os dados vão até outubro, e os meses recentes ainda podem mudar.</li>
+      </ul>
+    </div>
+  </div>
+  <details><summary>Ver os números mês a mês</summary><div class="scroll"><table id="tabela"><thead><tr><th>Mês</th><th>Contratações em TI</th><th>Saldo</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<footer class="band capa">
+  <p class="marca">Carteira Aberta</p>
+  <p>Projeto de estudo de @euwalteraugusto, desenvolvido com o Claude Code. LangGraph, dbt, DuckDB, Redis e Langfuse. <a href="https://github.com/euwalteraugusto/carteira-aberta">Veja o código e as decisões</a>.</p>
+  <p>Fonte: microdados do Novo CAGED, Ministério do Trabalho e Emprego. Página independente: não é um documento oficial nem tem vínculo com o governo.</p>
+</footer>
+
+<div id="dica" role="status"></div>
+<script src="dados.js"></script>
+<script src="pagina.js"></script>
+</body>
+</html>

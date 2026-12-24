@@ -14,8 +14,8 @@ try:
 except ModuleNotFoundError:
     READY = False
 
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
-METRIC_Q = "Qual a receita por estado do cliente?"
+FREE_SQL_Q = "Quantas contratações em tecnologia tiveram salário acima de 10 mil reais em 2026?"
+METRIC_Q = "Quantos desligamentos houve em cada estado em 2026?"
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")
@@ -31,7 +31,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
         self.assertEqual(self.client.get("/status").json()["provider"], "demo")
         names = {m["name"] for m in self.client.get("/metrics").json()["metrics"]}
-        self.assertIn("revenue", names)
+        self.assertIn("saldo", names)
         self.assertGreater(len(self.client.get("/examples").json()["examples"]), 5)
 
     def test_ask_answers_then_hits_cache(self):
@@ -58,7 +58,7 @@ class ApiTests(unittest.TestCase):
             "/approve", json={"thread_id": paused["thread_id"], "approve": True}
         ).json()
         self.assertEqual(done["status"], "answered")
-        self.assertEqual(len(done["rows"]), 3)
+        self.assertEqual(len(done["rows"]), 1)
 
     def test_approve_unknown_thread_is_404(self):
         resp = self.client.post("/approve", json={"thread_id": "nao-existe", "approve": True})

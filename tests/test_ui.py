@@ -16,8 +16,8 @@ except ModuleNotFoundError:
     READY = False
 
 UI = str(REPO_ROOT / "ui" / "streamlit_app.py") if READY else ""
-METRIC_Q = "Qual a receita por estado do cliente?"
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
+METRIC_Q = "Quantos desligamentos houve em cada estado em 2026?"
+FREE_SQL_Q = "Quantas contratações em tecnologia tiveram salário acima de 10 mil reais em 2026?"
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")
@@ -29,6 +29,7 @@ class UiEndToEnd(unittest.TestCase):
         self.client = TestClient(app_module.create_app())
         for patcher in (
             mock.patch.object(app_module, "_service", return_value=service),
+            mock.patch.dict("os.environ", {"API_URL": "http://127.0.0.1:8000"}),
             mock.patch("httpx.get", side_effect=lambda url, **kw: self._route("get", url, **kw)),
             mock.patch("httpx.post", side_effect=lambda url, **kw: self._route("post", url, **kw)),
         ):
@@ -49,6 +50,22 @@ class UiEndToEnd(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertTrue(any("Resultado da consulta" in s.value for s in at.success))
         self.assertTrue(any("select" in c.value for c in at.code))
+
+    def test_page_opens_with_findings_and_the_limits_of_the_data(self):
+        at = AppTest.from_file(UI, default_timeout=60).run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.metric), 4)
+        text = " ".join(m.value for m in at.markdown)
+        self.assertIn("As contratações em TI", text)
+        self.assertIn("Eles mostram o que mudou, não se foi a IA", text)
+
+    def test_works_in_a_single_process_without_the_api(self):
+        with mock.patch.dict("os.environ", {"API_URL": "", "LLM_PROVIDER": "demo"}):
+            at = AppTest.from_file(UI, default_timeout=60).run()
+            at.text_input(key="question").set_value(METRIC_Q)
+            at.button(key="ask").click().run()
+        self.assertFalse(at.exception)
+        self.assertTrue(any("Resultado da consulta" in s.value for s in at.success))
 
     def test_unsupported_question_shows_warning(self):
         at = AppTest.from_file(UI, default_timeout=60).run()

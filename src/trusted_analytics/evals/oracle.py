@@ -36,9 +36,11 @@ def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:
         o = oracle(messages)
         if o["strategy"] == "metric":
             if degraded:  # regressão: escolhe sempre a métrica errada
-                return json.dumps({"strategy": "metric", "metric": "orders_count", "dimensions": []})
+                return json.dumps({"strategy": "metric", "metric": "desligamentos", "dimensions": []})
             return json.dumps({"strategy": "metric", "metric": o["metric"],
-                               "dimensions": o.get("dimensions", [])})
+                               "dimensions": o.get("dimensions", []),
+                               "filters": o.get("filters", {}),
+                               "top": o.get("top"), "order": o.get("order")})
         return json.dumps({"strategy": "sql"})
 
     def sql_agent(messages) -> str:
@@ -46,7 +48,7 @@ def build_oracle_llm(cases: list[dict], degraded: bool = False) -> ScriptedLLM:
         return json.dumps({"sql": "select 1 as x" if degraded else o.get("sql", "select 1 as x")})
 
     def narrative(messages) -> str:
-        match = re.search(r"Linhas \(até \d+\): (.*)", messages[1][1])
+        match = re.search(r"Linhas enviadas \(\d+ de \d+\): (.*)", messages[1][1])
         rows = json.loads(match.group(1)) if match else []
         first = ", ".join(_fmt(c) for c in rows[0]) if rows else "sem dados"
         return f"Resultado da consulta: {first}."

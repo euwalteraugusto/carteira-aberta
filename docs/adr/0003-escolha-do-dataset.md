@@ -1,6 +1,6 @@
 # ADR-0003: Dataset do projeto - Olist
 
-**Status:** aceito
+**Status:** substituído pela [ADR-0007](0007-troca-para-o-novo-caged.md)
 
 ## Contexto
 Precisamos de um dataset público, com várias tabelas relacionadas (para exigir joins de verdade) e métricas de negócio claras (para a semantic layer).

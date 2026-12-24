@@ -18,12 +18,12 @@ class ToolsReturnErrorsAsData(unittest.TestCase):
         self.tools = AnalyticsTools()
 
     def test_guard_error_is_returned_not_raised(self):
-        res = self.tools.run_sql_readonly("drop table fct_orders")
+        res = self.tools.run_sql_readonly("drop table fct_emprego")
         self.assertIn("error", res)
         self.assertEqual(res["error_type"], "SqlGuardError")
 
     def test_sql_error_is_returned(self):
-        res = self.tools.run_sql_readonly("select coluna_inexistente from fct_orders")
+        res = self.tools.run_sql_readonly("select coluna_inexistente from fct_emprego")
         self.assertIn("error", res)
 
     def test_metric_error_is_returned(self):
@@ -31,7 +31,7 @@ class ToolsReturnErrorsAsData(unittest.TestCase):
         self.assertEqual(res["error_type"], "MetricError")
 
     def test_ok_path(self):
-        res = self.tools.query_metric("orders_count", ["customer_state"], 3)
+        res = self.tools.query_metric("admissoes", ["uf"], 3)
         self.assertNotIn("error", res)
         self.assertEqual(res["row_count"], 3)
 
@@ -43,14 +43,14 @@ class McpServerSmoke(unittest.TestCase):
 
         async def run():
             names = {t.name for t in await mcp.list_tools()}
-            result = await mcp.call_tool("query_metric", {"metric": "revenue", "limit": 1})
+            result = await mcp.call_tool("query_metric", {"metric": "saldo", "limit": 1})
             return names, result
 
         names, result = asyncio.run(run())
         self.assertEqual(
             names, {"list_metrics", "describe_table", "query_metric", "run_sql_readonly"}
         )
-        self.assertIn("revenue", str(result))
+        self.assertIn("saldo", str(result))
 
 
 if __name__ == "__main__":

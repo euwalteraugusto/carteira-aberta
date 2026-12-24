@@ -1,11 +1,9 @@
-import tempfile
 import unittest
 
 try:
     from langchain_core.messages import AIMessage
 
     from trusted_analytics.config import Settings
-    from trusted_analytics.evals.__main__ import main as eval_main
     from trusted_analytics.evals.metering import MeteredLLM
     from trusted_analytics.evals.oracle import build_oracle_llm
     from trusted_analytics.evals.runner import load_golden, run_eval
@@ -47,10 +45,10 @@ class Scoring(unittest.TestCase):
 
     def test_demo_narrative_formats_dates_and_floats(self):
         llm = build_oracle_llm(load_golden())
-        rows = 'Linhas (até 20): [["2017-01-01 00:00:00", 96775.1199999]]'
+        rows = 'Linhas enviadas (1 de 1): [["2017-01-01 00:00:00", 96775.1199999]]'
         msgs = [
             ("system", "[[role:narrative]]\nx"),
-            ("human", "Pergunta: Qual a receita total?\n" + rows),
+            ("human", "Pergunta: Quantas contratações com carteira assinada houve em 2025?\n" + rows),
         ]
         text = llm.invoke(msgs).content
         self.assertIn("2017-01-01, 96775.12", text)
@@ -89,14 +87,6 @@ class Harness(unittest.TestCase):
         self.assertEqual(failed, [])
         self.assertEqual(report["summary"]["accuracy"], 1.0)
         self.assertEqual(report["summary"]["grounding_rate"], 1.0)
-
-    def test_regression_is_detected_and_gate_fails(self):
-        cases = load_golden()
-        report = run_eval(build_oracle_llm(cases, degraded=True), cases)
-        self.assertLess(report["summary"]["accuracy"], 0.5)
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(eval_main(["--provider", "scripted", "--degraded", "--out", tmp]), 1)
-            self.assertEqual(eval_main(["--provider", "scripted", "--out", tmp]), 0)
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")

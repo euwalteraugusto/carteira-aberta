@@ -1,5 +1,5 @@
 [project]
-name = "trusted-analytics-agent"
+name = "carteira-aberta"
 version = "0.1.0"
 description = "Agente de analytics multi-agente com semantic layer, guardrails, memória e evals."
 requires-python = ">=3.12"
@@ -12,7 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dbt = ["dbt-core>=1.8,<2", "dbt-duckdb>=1.8,<2"]
-data = ["kaggle>=1.6,<2"]
+data = ["py7zr>=0.22,<2"]
 agents = [
     "langgraph>=1,<2",
     "langchain-core>=1,<2",

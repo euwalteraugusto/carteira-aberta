@@ -12,14 +12,14 @@ class AcceptedQueries(unittest.TestCase):
         self.assertEqual(validate_readonly_sql(sql), sql)
 
     def test_forbidden_word_inside_string_literal_is_ok(self):
-        validate_readonly_sql("select * from fct_orders where order_status = 'delete'")
+        validate_readonly_sql("select * from fct_emprego where uf = 'delete'")
 
     def test_comment_is_ignored(self):
         validate_readonly_sql("select 1 -- drop table x")
         validate_readonly_sql("select /* insert */ 1")
 
     def test_replace_function_is_ok(self):
-        validate_readonly_sql("select replace(customer_city, 'a', 'b') from fct_orders")
+        validate_readonly_sql("select replace(ocupacao, 'a', 'b') from fct_emprego")
 
 
 class RejectedQueries(unittest.TestCase):
@@ -34,19 +34,19 @@ class RejectedQueries(unittest.TestCase):
 
     def test_ddl_dml(self):
         for sql in (
-            "drop table fct_orders",
-            "delete from fct_orders",
-            "insert into fct_orders values (1)",
-            "update fct_orders set is_late = 1",
+            "drop table fct_emprego",
+            "delete from fct_emprego",
+            "insert into fct_emprego values (1)",
+            "update fct_emprego set saldo = 1",
             "create table x as select 1",
-            "alter table fct_orders add column x int",
-            "truncate fct_orders",
+            "alter table fct_emprego add column x int",
+            "truncate fct_emprego",
         ):
             self.assertRejected(sql)
 
     def test_multiple_statements(self):
         self.assertRejected("select 1; select 2")
-        self.assertRejected("select 1; drop table fct_orders")
+        self.assertRejected("select 1; drop table fct_emprego")
 
     def test_hidden_write_inside_cte(self):
         self.assertRejected("with a as (select 1) insert into t select * from a")
@@ -56,7 +56,7 @@ class RejectedQueries(unittest.TestCase):
             "select * from read_csv('/etc/passwd')",
             "select * from read_parquet('x.parquet')",
             "attach 'other.db'",
-            "copy fct_orders to 'out.csv'",
+            "copy fct_emprego to 'out.csv'",
             "pragma database_list",
             "install httpfs",
             "set enable_external_access = true",
@@ -65,8 +65,8 @@ class RejectedQueries(unittest.TestCase):
             self.assertRejected(sql)
 
     def test_must_start_with_select_or_with(self):
-        self.assertRejected("describe fct_orders")
-        self.assertRejected("from fct_orders")
+        self.assertRejected("describe fct_emprego")
+        self.assertRejected("from fct_emprego")
 
     def test_unclosed_literal_or_comment(self):
         self.assertRejected("select 'abc")

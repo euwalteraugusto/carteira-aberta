@@ -19,8 +19,8 @@ class CatalogTests(unittest.TestCase):
 
     def test_loads_metrics(self):
         names = {m.name for m in self.catalog.list_metrics()}
-        self.assertIn("revenue", names)
-        self.assertIn("late_delivery_rate", names)
+        self.assertIn("saldo", names)
+        self.assertIn("participacao_jovens", names)
 
     def test_every_metric_query_passes_the_guard(self):
         for m in self.catalog.list_metrics():
@@ -29,8 +29,8 @@ class CatalogTests(unittest.TestCase):
                 validate_readonly_sql(sql)
 
     def test_query_shape(self):
-        sql = self.catalog.build_query("revenue", ["purchase_month"], 12)
-        self.assertIn("group by purchase_month", sql)
+        sql = self.catalog.build_query("saldo", ["mes"], 12)
+        self.assertIn("group by mes", sql)
         self.assertTrue(sql.endswith("limit 12"))
 
     def test_rejects_unknown_metric(self):
@@ -39,13 +39,13 @@ class CatalogTests(unittest.TestCase):
 
     def test_rejects_dimension_not_in_catalog(self):
         with self.assertRaises(MetricError):
-            self.catalog.build_query("revenue", ["customer_id; drop table x"])
+            self.catalog.build_query("saldo", ["customer_id; drop table x"])
         with self.assertRaises(MetricError):
-            self.catalog.build_query("revenue", ["product_category"])
+            self.catalog.build_query("saldo", ["escolaridade"])
 
     def test_rejects_bad_limit(self):
         with self.assertRaises(MetricError):
-            self.catalog.build_query("revenue", [], 0)
+            self.catalog.build_query("saldo", [], 0)
 
 
 if __name__ == "__main__":

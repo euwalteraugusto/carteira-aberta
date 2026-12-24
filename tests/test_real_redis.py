@@ -28,7 +28,7 @@ class AgainstRealRedis(unittest.TestCase):
     def test_answer_is_cached_in_real_redis_across_service_instances(self):
         url = os.environ["TEST_REDIS_URL"]
         make_client()  # limpa o banco de testes
-        question = "Qual a receita por estado do cliente?"
+        question = "Quantos desligamentos houve em cada estado em 2026?"
         with mock.patch.dict(os.environ, {"LLM_PROVIDER": "demo", "REDIS_URL": url}):
             first = AgentService.from_env().ask(question)
             second = AgentService.from_env().ask(question)  # outra instância, mesmo Redis

@@ -35,6 +35,6 @@ if (-not $achou) { $novas = @($novas) + "$Nome=$valor" }
 Write-Host "OK: $Nome gravado em .env"
 
 if ($GitHub) {
-    $valor | gh secret set $Nome --repo euwalteraugusto/trusted-analytics-agent
+    $valor | gh secret set $Nome --repo euwalteraugusto/carteira-aberta
     Write-Host "OK: segredo $Nome atualizado no GitHub"
 }

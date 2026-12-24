@@ -20,9 +20,9 @@ try:
 except ModuleNotFoundError:
     READY = False
 
-METRIC_PLAN = json.dumps({"strategy": "metric", "metric": "revenue", "dimensions": ["customer_state"]})
+METRIC_PLAN = json.dumps({"strategy": "metric", "metric": "saldo", "dimensions": ["uf"]})
 SQL_PLAN = json.dumps({"strategy": "sql", "metric": None, "dimensions": []})
-SQL = json.dumps({"sql": "select count(*) as n from fct_orders"})
+SQL = json.dumps({"sql": "select count(*) as n from fct_emprego"})
 APPROVE = json.dumps({"approved": True, "reason": "ok"})
 
 
@@ -52,7 +52,7 @@ class RedisMemory(unittest.TestCase):
         llm2 = ScriptedLLM({"planner": METRIC_PLAN, "narrative": "ok"})
         run_question(build_graph(llm2, memory=RedisMemoryStore(self.client)), "Receita por estado?")
         system = next(m for r, m in llm2.calls if r == "planner")[0][1]
-        self.assertIn("a métrica revenue", system)
+        self.assertIn("a métrica saldo", system)
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")
@@ -99,11 +99,11 @@ class HumanApproval(unittest.TestCase):
         llm, graph = self.make()
         paused = run_question(graph, "Quantos pedidos existem?")
         self.assertEqual(paused["status"], "pending_approval")
-        self.assertEqual(paused["pending"]["sql"], "select count(*) as n from fct_orders")
+        self.assertEqual(paused["pending"]["sql"], "select count(*) as n from fct_emprego")
         self.assertNotIn("critic", llm.roles_called())  # nada foi executado ainda
         done = resume_question(graph, paused["thread_id"], approve=True)
         self.assertEqual(done["status"], "answered")
-        manual = AnalyticsTools().run_sql_readonly("select count(*) from fct_orders")
+        manual = AnalyticsTools().run_sql_readonly("select count(*) from fct_emprego")
         self.assertEqual(done["rows"][0][0], manual["rows"][0][0])
 
     def test_rejection_cancels_without_executing(self):

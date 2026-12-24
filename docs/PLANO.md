@@ -8,8 +8,8 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 
 | Componente | Estado | Observação |
 |---|---|---|
-| Dados e semantic layer | pronto | dbt + DuckDB, 9 métricas; validado com os dados reais do Olist |
-| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado e medido com modelo real (41 de 42 casos) |
+| Dados e semantic layer | pronto | dbt + DuckDB, 9 métricas; conferido com o número oficial do Novo CAGED |
+| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado; medição com modelo real em andamento no tema novo |
 | Segurança em camadas | pronto | ver ADR-0006, com limites documentados |
 | Memória e cache | pronto com ressalvas | Redis real testado no CI; recall por palavras; mem0 planejado |
 | Eval harness e CI | pronto com ressalvas | o gate offline mede o pipeline, não um LLM |
@@ -17,15 +17,12 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 
 ## Próximos passos
 
-1. ~~Dados reais~~ **Feito.**
-2. **LLM real:** medição completa repetida após as correções (README). Falta criar perguntas inéditas, fora do ajuste de prompts.
-3. ~~Publicar~~ **Feito.** Opcional: configurar o segredo `LLM_API_KEY` para o workflow `evals-llm`.
-4. **Langfuse:** traces validados; falta enviar os scores dos evals.
-5. ~~Redis real~~ **Feito** no CI.
-6. **Busca semântica:** trocar o recall por palavras por embeddings (mem0 ou Redis Stack), o que também permitiria cache semântico.
-7. ~~Banco restrito para o agente~~ **Feito:** `agent.duckdb` só com as tabelas de fatos (ADR-0006).
-8. **Benchmark local:** comparar um modelo via Ollama com a API (ver ADR-0004).
-9. ~~Licença~~ **Feito:** código sob MIT; o dataset Olist é CC BY-NC-SA 4.0 (confirmado na página do Kaggle) e não é versionado.
+1. **Fechar a medição com o modelo real** nas 42 perguntas sobre emprego, com a nota das 12 inéditas em separado.
+2. **Publicar o painel** em hospedagem gratuita. O banco do agente tem cerca de 190 MB, acima do limite de 100 MB por arquivo do GitHub: precisa ser reduzido ou distribuído à parte.
+3. **Langfuse:** enviar as notas dos evals junto com os traces.
+4. **Busca semântica:** trocar o recall por palavras por embeddings.
+5. **Benchmark local** com Ollama (ADR-0004).
+6. **Atualizar os dados** quando novos meses forem divulgados.
 
 ## Custos
 
@@ -41,4 +38,4 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 | Langfuse self-host é pesado | Usar o Cloud no plano gratuito |
 | Sem Docker no ambiente de desenvolvimento | Redis via WSL, serviço gerenciado ou fallback em processo |
 | Ollama pode não rodar bem em hardware modesto | Abstração de provedor; benchmark em outra máquina |
-| Dataset com licença não comercial | Não versionar os dados; confirmar a licença antes de publicar derivados |
+| Leitura exagerada dos achados | Dizer no painel, no README e no prompt o que os dados não provam |

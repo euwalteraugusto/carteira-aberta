@@ -1,39 +1,36 @@
 version: 2
 
 models:
-  - name: fct_orders
-    description: "Fato de pedidos (1 linha por pedido), com valores, prazo de entrega e avaliação."
+  - name: fct_emprego
+    description: "Contratações e desligamentos com carteira assinada, por mês, UF, ocupação, faixa etária e sexo."
     columns:
-      - name: order_id
-        description: "Identificador do pedido."
-        tests: [unique, not_null]
-      - name: customer_state
-        description: "UF do cliente."
-      - name: order_status
-        description: "Status do pedido (delivered, canceled, shipped, ...)."
-      - name: purchase_month
-        description: "Mês da compra (primeiro dia do mês)."
-      - name: items_value
-        description: "Soma do preço dos itens (sem frete)."
-      - name: freight_value
-        description: "Soma do frete."
-      - name: payment_value
-        description: "Soma dos pagamentos."
-      - name: delivery_days
-        description: "Dias entre compra e entrega ao cliente (nulo se não entregue)."
-      - name: is_late
-        description: "1 se entregue após a data estimada, 0 se no prazo, nulo se não entregue."
-      - name: is_canceled
-        description: "1 se o pedido foi cancelado."
-      - name: review_score
-        description: "Nota média de avaliação (1 a 5)."
+      - {name: mes, description: "Mês da movimentação (primeiro dia).", tests: [not_null]}
+      - {name: ano, description: "Ano da movimentação.", tests: [not_null]}
+      - {name: uf, description: "Sigla da UF."}
+      - {name: cbo, description: "Código da ocupação (CBO 2002, 6 dígitos)."}
+      - {name: ocupacao, description: "Nome oficial da ocupação."}
+      - name: area_ti
+        description: "Área de tecnologia, ou 'Fora de TI'. Agrupamento deste projeto, não oficial."
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Dados', 'Desenvolvimento', 'Infraestrutura e segurança', 'Suporte', 'Gestão', 'Fora de TI']
+      - {name: em_ti, description: "Sim para ocupações de tecnologia."}
+      - {name: jan_a_out, description: "Sim para janeiro a outubro: recorte comparável entre anos, já que 2026 vai até outubro."}
+      - {name: faixa_etaria, description: "Até 17, 18 a 24, 25 a 29, 30 a 39, 40 a 49, 50 ou mais."}
+      - {name: sexo, description: "Homem ou Mulher, como no registro oficial."}
+      - {name: admissoes, description: "Contratações.", tests: [not_null]}
+      - {name: desligamentos, description: "Desligamentos (demissões, pedidos e fins de contrato).", tests: [not_null]}
+      - {name: saldo, description: "Admissões menos desligamentos.", tests: [not_null]}
+      - {name: salario_soma, description: "Soma dos salários de admissão válidos, em valores da época."}
+      - {name: salario_real_soma, description: "Mesma soma corrigida pelo INPC para outubro de 2026."}
+      - {name: salario_n, description: "Contratações com salário válido (denominador da média)."}
 
-  - name: fct_order_items
-    description: "Fato de itens de pedido (1 linha por item), com categoria e vendedor."
+  - name: fct_admissoes_ti
+    description: "Contratações em ocupações de tecnologia, 1 linha por contratação."
     columns:
-      - name: order_id
-        tests: [not_null]
-      - name: product_category
-        description: "Categoria do produto (em inglês)."
-      - name: price
-        description: "Preço do item."
+      - {name: mes, tests: [not_null]}
+      - {name: area_ti, tests: [not_null]}
+      - {name: escolaridade, description: "Escolaridade da pessoa contratada."}
+      - {name: salario, description: "Salário mensal de admissão, em valores da época (nulo se inválido)."}
+      - {name: salario_real, description: "Salário corrigido pelo INPC para outubro de 2026."}

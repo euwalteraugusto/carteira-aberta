@@ -85,7 +85,7 @@ def run_readonly(settings: Settings, sql: str) -> dict[str, Any]:
 
 
 def describe_table(settings: Settings, table: str) -> list[dict[str, str]]:
-    allowed = {"fct_orders", "fct_order_items"}
+    allowed = {"fct_emprego", "fct_admissoes_ti"}
     if table not in allowed:
         raise ValueError(f"Tabela não permitida: {table!r}. Permitidas: {sorted(allowed)}")
     con = _connect(settings)

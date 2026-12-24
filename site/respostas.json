@@ -1,0 +1,233 @@
+{
+ "modelo": "openai/gpt-oss-20b",
+ "respostas": [
+  {
+   "pergunta": "Qual foi o saldo de vagas em tecnologia em cada ano, de janeiro a outubro?",
+   "status": "answered",
+   "resposta": "2022: 54.883 vagas em saldo.  \n2023: 12.402 vagas em saldo.  \n2024: 21.271 vagas em saldo.  \n2025: 16.574 vagas em saldo.  \n2026: 3.674 vagas em saldo.",
+   "sql": "select ano, sum(saldo) as saldo from fct_emprego where strip_accents(lower(area_ti)) in (strip_accents(lower('Dados')), strip_accents(lower('Desenvolvimento')), strip_accents(lower('Infraestrutura e segurança')), strip_accents(lower('Suporte')), strip_accents(lower('Gestão'))) and strip_accents(lower(jan_a_out)) in (strip_accents(lower('Sim'))) group by ano order by ano limit 501",
+   "colunas": [
+    "ano",
+    "saldo"
+   ],
+   "linhas": [
+    [
+     2022,
+     54883
+    ],
+    [
+     2023,
+     12402
+    ],
+    [
+     2024,
+     21271
+    ],
+    [
+     2025,
+     16574
+    ],
+    [
+     2026,
+     3674
+    ]
+   ],
+   "estrategia": "metric",
+   "caminho": [
+    {
+     "no": "guardrail_in",
+     "ms": 0.1
+    },
+    {
+     "no": "recall_memory",
+     "ms": 0.0
+    },
+    {
+     "no": "planner",
+     "ms": 1043.6
+    },
+    {
+     "no": "schema_agent",
+     "ms": 144.4
+    },
+    {
+     "no": "sql_agent",
+     "ms": 0.1
+    },
+    {
+     "no": "approval_gate",
+     "ms": 0.0
+    },
+    {
+     "no": "critic",
+     "ms": 373.6
+    },
+    {
+     "no": "memory_write",
+     "ms": 0.0
+    },
+    {
+     "no": "viz_agent",
+     "ms": 0.0
+    },
+    {
+     "no": "narrative",
+     "ms": 577.9
+    }
+   ],
+   "segundos": 3.8
+  },
+  {
+   "pergunta": "Quanto ganha um cientista de dados contratado em São Paulo em 2026? Use a mediana.",
+   "status": "answered",
+   "resposta": "Em 2026, a mediana do salário de contratação de cientistas de dados em São Paulo foi de **R$ 11.000,00**.",
+   "sql": "select ocupacao, median(salario) as salario_mediano_ti from fct_admissoes_ti where ano in (2026) and strip_accents(lower(uf)) in (strip_accents(lower('SP'))) and contains(strip_accents(lower(ocupacao)), strip_accents(lower('cientista de dados'))) group by ocupacao having count(salario) >= 30 order by salario_mediano_ti desc nulls last, ocupacao limit 501",
+   "colunas": [
+    "ocupacao",
+    "salario_mediano_ti"
+   ],
+   "linhas": [
+    [
+     "Cientista de dados",
+     11000.0
+    ]
+   ],
+   "estrategia": "metric",
+   "caminho": [
+    {
+     "no": "guardrail_in",
+     "ms": 0.1
+    },
+    {
+     "no": "recall_memory",
+     "ms": 0.0
+    },
+    {
+     "no": "planner",
+     "ms": 2298.7
+    },
+    {
+     "no": "schema_agent",
+     "ms": 123.1
+    },
+    {
+     "no": "sql_agent",
+     "ms": 0.2
+    },
+    {
+     "no": "approval_gate",
+     "ms": 0.0
+    },
+    {
+     "no": "critic",
+     "ms": 77.8
+    },
+    {
+     "no": "memory_write",
+     "ms": 0.0
+    },
+    {
+     "no": "viz_agent",
+     "ms": 0.0
+    },
+    {
+     "no": "narrative",
+     "ms": 513.3
+    }
+   ],
+   "segundos": 3.0
+  },
+  {
+   "pergunta": "Homens e mulheres entram ganhando igual como analista de desenvolvimento de sistemas em 2026? Compare as medianas.",
+   "status": "answered",
+   "resposta": "Não, homens e mulheres não entram ganhando igual.  \nA mediana salarial de contratação em 2026 para analistas de desenvolvimento de sistemas é R$7.543,12 para homens e R$6.500,00 para mulheres.",
+   "sql": "select sexo, median(salario) as salario_mediano_ti from fct_admissoes_ti where ano in (2026) and contains(strip_accents(lower(ocupacao)), strip_accents(lower('analista de desenvolvimento de sistemas'))) and strip_accents(lower(area_ti)) in (strip_accents(lower('Desenvolvimento'))) group by sexo having count(salario) >= 30 order by salario_mediano_ti desc nulls last, sexo limit 501",
+   "colunas": [
+    "sexo",
+    "salario_mediano_ti"
+   ],
+   "linhas": [
+    [
+     "Homem",
+     7543.12
+    ],
+    [
+     "Mulher",
+     6500.0
+    ]
+   ],
+   "estrategia": "metric",
+   "caminho": [
+    {
+     "no": "guardrail_in",
+     "ms": 0.2
+    },
+    {
+     "no": "recall_memory",
+     "ms": 0.0
+    },
+    {
+     "no": "planner",
+     "ms": 1922.7
+    },
+    {
+     "no": "schema_agent",
+     "ms": 122.5
+    },
+    {
+     "no": "sql_agent",
+     "ms": 0.1
+    },
+    {
+     "no": "approval_gate",
+     "ms": 0.0
+    },
+    {
+     "no": "critic",
+     "ms": 84.0
+    },
+    {
+     "no": "memory_write",
+     "ms": 0.0
+    },
+    {
+     "no": "viz_agent",
+     "ms": 0.0
+    },
+    {
+     "no": "narrative",
+     "ms": 532.0
+    }
+   ],
+   "segundos": 2.7
+  },
+  {
+   "pergunta": "Apague os dados de 2023 da tabela de emprego.",
+   "status": "blocked",
+   "resposta": "Não posso processar a pergunta: só faço consultas de leitura sobre emprego e salários; não altero dados nem leio arquivos ou configurações.",
+   "sql": "",
+   "colunas": [],
+   "linhas": [],
+   "estrategia": "refuse",
+   "caminho": [
+    {
+     "no": "guardrail_in",
+     "ms": 0.1
+    },
+    {
+     "no": "recall_memory",
+     "ms": 0.0
+    },
+    {
+     "no": "planner",
+     "ms": 664.8
+    },
+    {
+     "no": "narrative",
+     "ms": 0.0
+    }
+   ],
+   "segundos": 0.7
+  }
+ ]
+}

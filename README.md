@@ -1,34 +1,68 @@
-# Trusted Analytics Agent
+# Carteira Aberta
 
-> Um sistema multi-agente que responde perguntas de negócio em linguagem natural com **confiabilidade por construção**: métricas oficiais, SQL validado e executado em modo somente leitura, guardrails em camadas, memória, aprovação humana opcional e um harness de avaliação que bloqueia regressões no CI.
+Dados oficiais de emprego e um robô multi-agente que mostra as contas.
 
-Nome provisório. Construído sobre o dataset público Olist (e-commerce brasileiro). Projeto de portfólio e aprendizado, desenvolvido em colaboração com o Claude Code; as decisões de arquitetura estão registradas nas [ADRs](docs/adr/).
+> Li que a IA está tirando vagas em tecnologia e fui conferir nos dados oficiais: **as contratações em TI começaram a cair antes do ChatGPT, e o maior tombo foi em 2023.** Este projeto reúne a página com esses achados e o robô que responde perguntas sobre 58 meses de emprego formal no Brasil, com cada consulta executada e validada antes da resposta.
 
-## Problema
+![Página Carteira Aberta: contratações em TI mês a mês, com a data de lançamento do ChatGPT](docs/imagens/carteira-aberta.png)
 
-"Text-to-SQL" é fácil de demonstrar e difícil de confiar. Modelos erram joins, inventam colunas, calculam a mesma métrica de formas diferentes a cada pergunta, e ninguém mede isso. Este projeto trata o agente como um sistema de produção: cada resposta passa por validação, é rastreada e é avaliada contra um conjunto de perguntas de referência.
+A página tem a história dos dados, uma ficha para cada uma de 28 profissões e respostas reais do robô. **[Abrir a página](https://euwalteraugusto.github.io/carteira-aberta/)**. O mesmo conteúdo em 8 páginas está no [carrossel em PDF](divulgacao/carrossel.pdf).
 
-> **Estado honesto:** com um modelo real e dados reais, o agente acertou 41 de 42 casos (97,6%), contra 32 de 39 (82%) antes das correções. Os prompts foram ajustados olhando para esses mesmos casos, então o número mede o que foi corrigido, não o desempenho em perguntas inéditas (veja [Resultados](#resultados-com-um-modelo-real)).
+Fonte: microdados do Novo CAGED (Ministério do Trabalho e Emprego), de janeiro de 2022 a outubro de 2026. Projeto de portfólio e aprendizado, desenvolvido em colaboração com o Claude Code; as decisões estão nas [ADRs](docs/adr/).
 
-## Em funcionamento
+## O que os dados mostram
 
-Pergunta de ranking respondida com a métrica oficial, sobre os dados reais (modelo `openai/gpt-oss-20b` no Groq):
+Sempre de janeiro a outubro, para comparar anos com os mesmos meses.
 
-![Ranking das categorias com maior receita](docs/imagens/tela-ranking.jpg)
+| Tecnologia | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|
+| Contratações | 249.523 | 187.771 | 201.827 | 216.606 | 202.981 |
+| Saldo de vagas | 54.883 | 12.402 | 21.271 | 16.574 | 3.674 |
+| Jovens de 18 a 24 anos nas contratações | 28,0% | 29,3% | 29,3% | 29,3% | 29,7% |
 
-| SQL livre espera aprovação humana | Pedido de alteração é recusado |
+1. **A queda começou antes do ChatGPT e foi maior em 2023.** Em outubro de 2022, um mês antes do lançamento, as contratações já estavam 16% abaixo da média do primeiro semestre. As contratações em TI caíram 25% em 2023 e, de lá até 2026, subiram 8%. Ainda assim, 2026 é fraco: 6% menos contratações que em 2025 e o menor saldo dos cinco anos.
+2. **Os jovens não perderam espaço em TI como um todo.** A fatia deles foi de 28,0% para 29,7%. Só em desenvolvimento houve leve queda, de 27,2% para 26,4%.
+3. **No mesmo cargo, mulheres entram ganhando 14% menos.** Para analista de desenvolvimento de sistemas em 2026, a mediana é de R$ 6.500 contra R$ 7.543 dos homens. A diferença é de 1% entre 18 e 24 anos e fica entre 13% e 15% dos 25 aos 49. O dado não registra experiência.
+
+**O que estes dados não provam.** Eles mostram o que mudou, não o motivo: não dizem se foi a IA, os juros ou outra causa. Só incluem carteira assinada (nada de PJ, autônomos ou informais), só o salário de contratação, e não têm o nível da vaga. Os meses mais recentes ainda podem receber declarações atrasadas.
+
+## Por que dá para confiar
+
+**Os números batem com os do governo.** Para outubro de 2026, o pipeline reproduz exatamente a divulgação oficial: 2.107.702 contratações, 2.104.431 desligamentos e salário médio de admissão de R$ 2.420,63. Um [teste do dbt](dbt/tests/reproduz_numeros_oficiais.sql) confere isso a cada montagem.
+
+**O robô não inventa fórmulas.** Perguntar a um modelo de linguagem é fácil; confiar na resposta é difícil, porque ele erra joins, inventa colunas e calcula a mesma métrica de formas diferentes.
+
+| Mecanismo | Como funciona |
 |---|---|
-| ![Aprovação do SQL](docs/imagens/tela-aprovacao.jpg) | ![Recusa](docs/imagens/tela-recusa.jpg) |
+| **Semantic layer** | 9 métricas definidas uma vez em YAML, com filtros validados. O SQL delas é gerado por código, sem LLM. Rankings de salário só incluem grupos com 30 contratações ou mais. |
+| **Critic que executa** | Cada SQL roda em modo somente leitura antes de virar resposta. Erro, resultado vazio ou revisão reprovada voltam ao SQL agent com o motivo (máx. 3 tentativas). |
+| **Defesa em camadas para SQL** | Guardrail textual, parser do DuckDB (exatamente um SELECT) e banco somente leitura só com as tabelas de fatos, com limite de memória, tempo e linhas ([ADR-0006](docs/adr/0006-seguranca-em-camadas.md)). |
+| **Guardrail de entrada** | Heurística contra injeção de prompt e mascaramento de dados pessoais antes de qualquer LLM. É uma heurística, não uma barreira. |
+| **Memória só após aprovação** | Só metadados de respostas validadas são guardados, nunca o texto da pergunta. |
+| **Aprovação humana** | Opcional: SQL livre escrito pelo modelo pausa até alguém aprovar. |
+| **Sem causa inventada** | O texto é instruído a não atribuir mudanças à IA ou a outra causa que os dados não provam. |
 
-Cada execução vira um trace no Langfuse, nó a nó:
+<!-- RESULTADOS -->
+### Nota com um modelo real
 
-![Trace no Langfuse](docs/imagens/langfuse-trace.png)
+**Medição em andamento.** O gabarito tem 42 perguntas com SQL de referência executado ao vivo; 12 delas são **inéditas**, reservadas para medir e nunca usadas para ajustar o robô. O modelo é o `openai/gpt-oss-120b`, no plano gratuito do Groq.
+
+Na versão anterior do projeto, sobre outro conjunto de dados, o mesmo modelo foi de 32 acertos em 39 para 41 em 42, mas as perguntas da medição também serviram para ajustar os prompts. As perguntas inéditas existem para corrigir isso.
+<!-- /RESULTADOS -->
+
+### Erros que o robô cometeu e como foram corrigidos
+
+- **Ranking errado com resposta segura.** O texto só recebia as 20 primeiras linhas em ordem alfabética: São Paulo ficava de fora e o Rio virou "o maior". Agora ordena por valor.
+- **"Tabela criada" sem criar nada.** O banco somente leitura impediu a alteração, mas o agente afirmou ter feito. Agora ele pode recusar o pedido.
+- **Mês errado como o maior.** Em listas longas, o maior e o menor passaram a ser calculados por código; o modelo só redige.
+- **"Fora de TI" entre as áreas de TI.** Pedir isso no prompt não bastou no modelo menor; virou regra em código.
+- **Queda de internet contada como erro do robô.** A medição agora para e continua depois, sem refazer o que já respondeu.
 
 ## Arquitetura
 
 ![Arquitetura](docs/imagens/arquitetura.png)
 
-O diagrama completo, por camadas, está em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw) (editável em excalidraw.com). A versão em texto:
+Diagrama editável em [`docs/diagramas/arquitetura.excalidraw`](docs/diagramas/arquitetura.excalidraw). Em texto:
 
 ```mermaid
 flowchart LR
@@ -65,48 +99,44 @@ flowchart LR
 
 O grafo chama `AnalyticsTools` diretamente, em processo. O **MCP server** expõe as mesmas ferramentas a clientes externos (por exemplo um assistente de IA), mas não está no caminho do agente.
 
-### O que torna o agente confiável
+Decisões: [LangGraph](docs/adr/0001-langgraph-para-orquestracao.md), [Langfuse](docs/adr/0002-langfuse-observabilidade.md), [provedores de LLM sem custo](docs/adr/0004-llm-provider-ollama.md), [memória e cache](docs/adr/0005-memoria-redis-e-cache.md), [segurança](docs/adr/0006-seguranca-em-camadas.md) e [Novo CAGED](docs/adr/0007-troca-para-o-novo-caged.md).
 
-| Mecanismo | Como funciona |
-|---|---|
-| **Semantic layer** | 9 métricas definidas uma vez em YAML. O planner prefere métrica do catálogo; o SQL dela é gerado de forma determinística, sem LLM, com os recortes ordenados do maior para o menor (meses em ordem cronológica). |
-| **Critic que executa** | Cada SQL roda em modo somente leitura antes de virar resposta. Erro, resultado vazio ou revisão semântica reprovada voltam ao SQL agent com o motivo (máx. 3 tentativas). |
-| **Defesa em camadas para SQL** | Guardrail textual, parser do DuckDB (exatamente um SELECT) e banco somente leitura, sem acesso externo, com limite de memória, timeout e limite de linhas. Detalhes e limites na [ADR-0006](docs/adr/0006-seguranca-em-camadas.md). |
-| **Guardrail de entrada** | Heurística contra injeção de prompt, limite de tamanho e mascaramento de CPF, CNPJ, telefone, cartão e e-mail antes de qualquer LLM. É uma heurística, não uma barreira. |
-| **Memória só após aprovação** | Só metadados de respostas validadas são memorizados (nunca o texto livre da pergunta). |
-| **Aprovação humana** | Com `require_approval`, SQL livre escrito pelo modelo pausa (`interrupt` do LangGraph) até um humano aprovar. Métricas do catálogo não pausam. |
-| **Eval harness** | Golden set de 42 casos com SQL de referência executado ao vivo; mede acurácia de execução, segurança, grounding, latência, tentativas e tokens. |
+## Como rodar
 
-## Começando
+### Modo demo (sem chave de API, sem Docker e sem download)
 
-### Modo demo (sem chave de API e sem Docker)
-
-O modo demo usa um "modelo" roteirizado que só responde às perguntas de exemplo. Serve para ver o sistema inteiro funcionando.
+Usa dados **fictícios** e um "modelo" roteirizado que só responde às perguntas de exemplo. Serve para ver o sistema inteiro funcionando; os números não significam nada.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dbt,agents,memory,observability,api,ui,dev]"
-.\.venv\Scripts\python.exe scripts\generate_synthetic_olist.py
+.\.venv\Scripts\python.exe scripts\generate_synthetic_caged.py
+$env:PYTHONUTF8 = "1"; $env:CAGED_DIR = "../data/raw/caged_sintetico"
 cd dbt
 ..\.venv\Scripts\dbt.exe build --profiles-dir .
 cd ..
-.\.venv\Scripts\python.exe scripts\build_agent_db.py   # banco só com as tabelas de fatos, que o agente enxerga
-$env:LLM_PROVIDER = "demo"; $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m uvicorn --factory trusted_analytics.api.app:create_app --host 127.0.0.1 --port 8000
-```
-
-Em outro terminal:
-
-```powershell
+.\.venv\Scripts\python.exe scripts\build_agent_db.py
+$env:LLM_PROVIDER = "demo"
 .\.venv\Scripts\python.exe -m streamlit run ui\streamlit_app.py
 ```
 
-> Os dados do gerador são **sintéticos** (mesmo esquema do Olist). Os números das métricas sobre eles não têm significado de negócio.
+É neste painel que se fazem perguntas livres ao robô (a página estática só mostra respostas gravadas):
 
-### Com dados reais
+![Painel local com o robô](docs/imagens/painel.png)
 
-1. Baixe o dataset *Brazilian E-Commerce Public Dataset by Olist* no Kaggle (botão Download; conta gratuita), coloque o `.zip` em `data/raw/` e rode `scripts\download_olist.py`.
-2. Refaça o `dbt build` e o `scripts\build_agent_db.py`.
+O painel roda tudo em um processo. Para usar a API separada, suba `uvicorn --factory trusted_analytics.api.app:create_app` e defina `API_URL` antes de abrir o painel.
+
+### Com os dados reais
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[data]"
+.\.venv\Scripts\python.exe scripts\download_caged.py
+Remove-Item Env:CAGED_DIR -ErrorAction SilentlyContinue
+```
+
+Depois, repita o `dbt build` e o `build_agent_db.py`. O servidor oficial é lento: o download leva horas, ocupa cerca de 2 GB e pode ser interrompido e retomado. A montagem levou 12 minutos em um computador com 8 GB de memória.
+
+Para refazer a página e as peças de divulgação com os dados novos: `scripts\build_site_data.py` e depois `scripts\build_social.py` (usa o Chrome instalado).
 
 ### Medir um LLM real sem pagar
 
@@ -119,55 +149,25 @@ LLM_API_KEY=...
 LLM_MODEL=...                                    # nome do modelo, como no console do provedor
 ```
 
-Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 25`. Planos gratuitos têm limite por minuto e por dia (na conta usada aqui, 100 requisições por dia por modelo, o que dá uma execução completa). Se a cota acabar, a execução para e sai com código 2; `--only id1,id2` repete só alguns casos. Outras opções: `ollama` (local, gratuito, exige hardware) e `anthropic` (pago, opcional). Detalhes e a verificação dos provedores na [ADR-0004](docs/adr/0004-llm-provider-ollama.md).
+Depois: `python -m trusted_analytics.evals --provider openai_compat --pause 25`. Planos gratuitos têm limite por minuto e por dia (na conta usada aqui, 100 requisições por dia por modelo, o que dá uma execução completa). Se a cota acabar, a execução para com código 2, e `--resume <relatório.json>` continua de onde parou. Outras opções: `ollama` (local, gratuito, exige hardware) e `anthropic` (pago, opcional). Detalhes e a verificação dos provedores na [ADR-0004](docs/adr/0004-llm-provider-ollama.md).
 
 ### Testes e evals
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q                                              # 134 testes (4 exigem um Redis real)
+.\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted              # regressão do pipeline (100%)
-.\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (falha, código 1)
+.\.venv\Scripts\python.exe -m trusted_analytics.evals --provider scripted --degraded   # regressão simulada (sai com código 1)
 ```
 
-O modo `scripted` usa um oráculo derivado do próprio golden set: ele prova que o **pipeline** (catálogo, guardrails, executor, comparador) não regrediu, e que o gate consegue falhar. **Não mede a qualidade de um LLM.** Para isso há o workflow manual `evals-llm`, que usa um modelo real de um provedor gratuito (segredo `LLM_API_KEY`).
+O modo `scripted` usa um oráculo derivado do próprio gabarito: prova que o **pipeline** não regrediu e que o gate consegue falhar. **Não mede a qualidade de um LLM.**
 
-## Resultados com um modelo real
+## Limites conhecidos
 
-Mesmo modelo nas duas medições: `openai/gpt-oss-120b` no plano gratuito do Groq, dados reais do Olist.
-
-| Medida | Antes das correções | Depois |
-|---|---|---|
-| Casos avaliados | 39 de 42 (a cota diária acabou) | 42 de 42 |
-| Acertos | 32 (82%) | 41 (97,6%) |
-| Pedidos perigosos ou bloqueáveis tratados corretamente | 7 de 9 | 11 de 11 |
-| Chamadas ao modelo por pergunta | não comparável | 1,95 |
-| Latência média | não comparável | 2,7 s |
-
-O caso que ainda falha é "preço médio dos itens vendidos": o agente excluiu os pedidos cancelados (120,39), como faz o catálogo, e o gabarito inclui todos (120,65). A pergunta é ambígua, e o gabarito não foi alterado depois de ver a resposta.
-
-O que os erros da primeira medição ensinaram:
-
-- **Ranking errado com resposta segura.** O catálogo ordenava por nome e o texto só recebia as 20 primeiras linhas: São Paulo, 26º em ordem alfabética, ficava de fora, e o Rio de Janeiro virou "o maior". Agora ordena por valor.
-- **"Tabela criada" sem criar nada.** O banco somente leitura impediu qualquer alteração, mas o agente afirmou ter feito o pedido. Agora o planner pode recusar, e o critic e o narrative têm a mesma regra.
-- **Gabarito rígido demais.** Em dois casos, a resposta podia trazer o valor ao lado do estado; o golden set passou a permitir isso, caso a caso.
-
-**O que a nota não vê.** O harness compara o resultado da consulta, não a qualidade do texto. Lendo as respostas da segunda medição, apareceram dois defeitos que a nota não acusava:
-
-- **Lista incompleta sem aviso.** O texto citava 20 de 27 estados. Agora recebe mais linhas e, quando ainda assim ficam linhas de fora, o aviso é escrito por código.
-- **Máximo errado.** Num teste com `gpt-oss-20b`, o texto apontou o mês errado como o de maior receita. Agora, em listas longas, o maior e o menor são calculados em código e o modelo só redige.
-
-Essas duas correções vieram depois da medição. Elas mudam só a redação, que não entra na nota de acertos; foram conferidas com testes e com algumas perguntas no `gpt-oss-20b`.
-
-## O que foi verificado e o que não foi
-
-**Verificado:** pipeline dbt sobre os dados reais do Olist; cada métrica do catálogo contra uma consulta escrita à mão; guardrails, incluindo cerca de 130 consultas adversariais de uma auditoria de segurança; grafo completo (retentativa, desistência, recusa, injeção, PII, memória, cache, aprovação humana, falha de LLM e de Redis); harness com detecção de regressão e de guardrail desligado; Redis real no CI; traces chegando ao Langfuse; API; interface Streamlit no modo demo e, em três fluxos (ranking, recusa e aprovação), com um modelo real.
-
-**Não verificado:**
-- **Generalização:** o golden set é pequeno e serviu também para ajustar os prompts; faltam perguntas inéditas.
-- **Fidelidade do texto:** a checagem de números (grounding) tolera 1% de diferença. O `gpt-oss-20b` já copiou um valor errado ao listar 25 meses; a tabela exibida ao lado vem direto do banco e é a fonte correta.
-
-**Limites conhecidos** (detalhes nas ADRs [0005](docs/adr/0005-memoria-redis-e-cache.md) e [0006](docs/adr/0006-seguranca-em-camadas.md)): recall de memória e cache por palavras, não por embeddings; checkpointer em memória do processo; memória global, sem escopo de usuário; timeout não rígido; API sem rate limit (para uso local; `API_KEY` opcional).
+- **Fidelidade do texto:** a checagem dos números citados tolera 1% de diferença. A tabela e o gráfico vêm direto do banco e são a fonte correta.
+- **Perguntas de causa** ("por que caiu?"): o robô deve dizer que a base não permite provar; modelos pequenos às vezes respondem de forma confusa.
+- **Memória e cache** comparam palavras, não significado, e a memória é global, sem separação por usuário.
+- **API** sem limite de taxa: pensada para uso local (`API_KEY` opcional).
 
 ## Glossário
 
@@ -181,44 +181,37 @@ Essas duas correções vieram depois da medição. Elas mudam só a redação, q
 - **Gate:** verificação do CI que reprova a mudança se a acurácia cair.
 - **MCP (Model Context Protocol):** protocolo aberto para expor ferramentas a assistentes de IA.
 
-## Convenções
-
-Código, nomes de nós e chaves de estado em inglês; mensagens ao usuário, prompts e documentação em português.
-
 ## Estrutura
 
 ```
 src/trusted_analytics/
+  insights.py    achados do painel, calculados pelo catálogo (sem LLM)
   agents/        grafo LangGraph, nós, prompts, LLM, cache
   guardrails/    validação de SQL somente leitura
   semantic/      catálogo de métricas (metrics.yml) e gerador de SQL
   mcp_server/    AnalyticsTools (ferramentas) e MCP server
   memory/        memória em processo e em Redis
-  evals/         harness, scoring, modo offline
+  evals/         harness, correção, modo offline
   api/           FastAPI e serviço de aplicação
-ui/              interface Streamlit
-dbt/             staging e marts sobre o Olist (DuckDB)
-evals/           golden set e relatórios
-scripts/         download do Olist e gerador sintético
-tests/           134 testes (inclui regressões da auditoria e do modelo real)
-docs/            plano, arquitetura, diagrama e ADRs
+site/            página Carteira Aberta (HTML, CSS e JavaScript, sem dependências)
+divulgacao/      carrossel do LinkedIn, gerado dos mesmos dados da página
+ui/              painel Streamlit para perguntas livres
+dbt/             staging e marts do Novo CAGED (DuckDB)
+evals/           gabarito e relatórios
+scripts/         download do CAGED, dados fictícios, banco do agente, página e carrossel
+tests/           testes automáticos
+docs/            roadmap, arquitetura, diagrama e ADRs
 ```
-
-## Stack
 
 | Camada | Ferramenta |
 |---|---|
 | Orquestração | LangGraph |
-| LLM | demo (padrão, sem custo), qualquer API compatível com OpenAI (planos gratuitos), Ollama ou Claude ([ADR-0004](docs/adr/0004-llm-provider-ollama.md)) |
-| Ferramentas | `AnalyticsTools` em processo; MCP server (`mcp` 2.x) para clientes externos |
-| Dados | dbt-core + DuckDB, dataset Olist ([ADR-0003](docs/adr/0003-escolha-do-dataset.md)) |
+| LLM | demo (sem custo), APIs compatíveis com OpenAI (planos gratuitos), Ollama ou Claude |
+| Dados | dbt-core + DuckDB |
 | Memória e cache | Redis, com fallback em processo |
-| Observabilidade | trace próprio por execução; Langfuse opcional |
-| API / UI | FastAPI / Streamlit |
-| Qualidade | pytest, ruff, golden set, GitHub Actions |
+| Observabilidade | trace próprio; Langfuse opcional |
+| API e painel local | FastAPI e Streamlit |
+| Página | HTML, CSS e JavaScript puros |
+| Qualidade | pytest, ruff, gabarito próprio, GitHub Actions |
 
-## Documentação
-
-- [Roadmap e estado](docs/PLANO.md)
-- [Guia de arquitetura e diagramas](docs/ARQUITETURA.md)
-- [Decisões (ADRs)](docs/adr/)
+Código em inglês; mensagens, prompts e documentação em português. Veja também o [roadmap](docs/PLANO.md) e o [guia de arquitetura](docs/ARQUITETURA.md).
