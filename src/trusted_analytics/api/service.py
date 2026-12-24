@@ -20,6 +20,7 @@ from ..agents.nodes import looks_like_injection
 from ..config import Settings
 from ..evals.oracle import build_oracle_llm
 from ..evals.runner import load_golden
+from ..insights import build_insights
 from ..mcp_server.tools import AnalyticsTools
 from ..memory import InMemoryStore, MemoryStore
 from ..memory.redis_store import RedisMemoryStore
@@ -101,6 +102,7 @@ class AgentService:
         self.graph = build_graph(llm, self.tools, self.memory)
         self.graph_hitl = build_graph(llm, self.tools, self.memory, require_sql_approval=True)
         self._locks: dict[str, threading.Lock] = {}
+        self._insights: dict[str, Any] | None = None
         self._locks_guard = threading.Lock()
         # modo demo: só perguntas do golden set (comparação normalizada -> pergunta canônica)
         self._demo_questions = (
@@ -127,6 +129,12 @@ class AgentService:
 
     def examples(self) -> list[str]:
         return [c["question"] for c in load_golden() if c["kind"] == "answer"]
+
+    def insights(self) -> dict[str, Any]:
+        """Achados do painel; calculados uma vez, porque o banco é somente leitura."""
+        if self._insights is None:
+            self._insights = build_insights(self.tools)
+        return self._insights
 
     def _config(self) -> dict | None:
         callbacks = langfuse_callbacks()

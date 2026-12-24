@@ -2,7 +2,7 @@
 
 Executar:  uvicorn --factory trusted_analytics.api.app:create_app --host 127.0.0.1
 
-Segurança: se a variável API_KEY estiver definida, /ask, /approve, /status e /examples exigem o
+Segurança: se a variável API_KEY estiver definida, /ask, /approve, /status, /insights e /examples exigem o
 cabeçalho X-API-Key. Não há limite de taxa: para expor além do localhost, coloque a API atrás
 de um proxy com rate limit e TLS.
 """
@@ -87,6 +87,10 @@ def create_app() -> FastAPI:
     @app.get("/examples", dependencies=protected)
     def examples(svc: AgentService = Depends(get_service)) -> dict:
         return {"examples": svc.examples()}
+
+    @app.get("/insights", dependencies=protected)
+    def insights(svc: AgentService = Depends(get_service)) -> dict:
+        return svc.insights()
 
     @app.post("/ask", dependencies=protected)
     def ask(req: AskRequest, svc: AgentService = Depends(get_service)) -> dict:
