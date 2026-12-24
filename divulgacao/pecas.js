@@ -1,4 +1,4 @@
-/* Uma página por peça: ?peca=carrossel (padrão), ?peca=link, ?peca=perfil; ?pagina=3 mostra só uma */
+/* Uma página por peça: ?peca=carrossel (padrão) ou ?peca=link; ?pagina=3 mostra só uma */
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const nf = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const rs = v => "R$ " + nf.format(v);
@@ -80,7 +80,6 @@ const PECAS = {
     pg("papel", `<h2>O que estes dados não provam</h2><ul><li><b>A causa.</b> Mostram quando mudou, não se foi a IA ou os juros.</li><li><b>PJ e informais.</b> A base só tem carteira assinada.</li><li><b>Quem já está empregado.</b> O salário é só o de contratação.</li><li><b>O nível da vaga.</b> Não há júnior nem sênior.</li></ul><p style="margin-top:52px;font-size:42px;line-height:1.25;font-weight:750">Abra a carteira da sua profissão: o link está no post.</p>`, "Projeto independente"),
   ],
   link: [`<section class="og capa"><div class="marca">Carteira Aberta</div><h1>As contratações em TI começaram a cair antes do ChatGPT</h1><div class="carimbo">CONFERIDO<small>58 meses</small></div>${furos(1080, 6.6, { fonte: 17 })}</section>`],
-  perfil: [`<section class="perfil capa"><h1>Dados e IA que mostram as contas</h1><p>Carteira Aberta: 58 meses de emprego em TI, conferidos.</p>${furos(1584, 6.4, { rotulos: false })}</section>`],
 };
 const q = new URLSearchParams(location.search), peca = PECAS[q.get("peca") || "carrossel"];
 document.body.insertAdjacentHTML("beforeend", q.get("pagina") ? peca[q.get("pagina") - 1] : peca.join(""));

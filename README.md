@@ -194,7 +194,7 @@ src/trusted_analytics/
   evals/         harness, correção, modo offline
   api/           FastAPI e serviço de aplicação
 site/            página Carteira Aberta (HTML, CSS e JavaScript, sem dependências)
-divulgacao/      carrossel e capas, gerados dos mesmos dados da página
+divulgacao/      carrossel do LinkedIn, gerado dos mesmos dados da página
 ui/              painel Streamlit para perguntas livres
 dbt/             staging e marts do Novo CAGED (DuckDB)
 evals/           gabarito e relatórios

@@ -1,4 +1,4 @@
-"""Gera o carrossel em PDF e as capas do LinkedIn a partir de site/dados.js.
+"""Gera o carrossel em PDF e a imagem do link a partir de site/dados.js.
 
 Usa o Chrome já instalado, em modo invisível. Uso: python scripts/build_social.py [--paginas PASTA]
 """
@@ -56,7 +56,6 @@ def main() -> None:
         pdf = RAIZ / "divulgacao/carrossel.pdf"
         chrome(f"{base}?peca=carrossel", "--no-pdf-header-footer", f"--print-to-pdf={pdf}")
         foto(f"{base}?peca=link", RAIZ / "site/capa.png", 1200, 627)
-        foto(f"{base}?peca=perfil", RAIZ / "divulgacao/capa-perfil.png", 1584, 396)
         foto(f"{raiz}/site/index.html", RAIZ / "docs/imagens/carteira-aberta.png", 1366, 768)
         if args.paginas:
             args.paginas.mkdir(parents=True, exist_ok=True)

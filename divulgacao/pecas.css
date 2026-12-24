@@ -33,7 +33,3 @@ body{font-size:34px;line-height:1.4;-webkit-print-color-adjust:exact;print-color
 .og h1{font-size:73px;width:900px}.og .marca{font-size:27px;margin-bottom:26px}
 .og .carimbo{position:absolute;right:46px;top:262px;font-size:29px;border-width:5px;margin:0;padding:9px 18px 6px}.og .carimbo small{font-size:19px}
 .og svg{position:absolute;left:60px;bottom:26px}
-.perfil{width:1584px;height:396px;position:relative;overflow:hidden}
-.perfil h1{position:absolute;left:610px;top:52px;font-size:51px;width:900px}
-.perfil p{position:absolute;left:610px;top:176px;margin:0;font-size:26px;max-width:none}
-.perfil svg{position:absolute;left:0;bottom:-30px;opacity:.9}
