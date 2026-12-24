@@ -41,7 +41,8 @@ def _version(provider: str) -> str:
                             for p in sorted((root / d).iterdir()) if p.is_file())]
     digest = hashlib.sha256()
     for path in files:
-        digest.update(path.read_bytes())
+        # o Git no Windows troca LF por CRLF; isso não muda o que está sendo medido
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
     db = Settings.from_env().warehouse_path
     stat = db.stat() if db.exists() else None
     digest.update(f"{stat.st_size}-{stat.st_mtime_ns}".encode() if stat else b"")

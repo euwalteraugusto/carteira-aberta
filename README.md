@@ -45,9 +45,22 @@ Sempre de janeiro a outubro, para comparar anos com os mesmos meses.
 <!-- RESULTADOS -->
 ### Nota com um modelo real
 
-**Medição em andamento.** O gabarito tem 42 perguntas com SQL de referência executado ao vivo; 12 delas são **inéditas**, reservadas para medir e nunca usadas para ajustar o robô. O modelo é o `openai/gpt-oss-120b`, no plano gratuito do Groq.
+**37 acertos em 42 (88%).** O gabarito tem SQL de referência executado ao vivo, e uma resposta só conta como certa se o resultado bater com o da consulta de referência. O modelo é o `openai/gpt-oss-120b`, no plano gratuito do Groq.
 
-Na versão anterior do projeto, sobre outro conjunto de dados, o mesmo modelo foi de 32 acertos em 39 para 41 em 42, mas as perguntas da medição também serviram para ajustar os prompts. As perguntas inéditas existem para corrigir isso.
+| Medição de 24/12/2026 | Acertos |
+|---|---|
+| Todas as perguntas | 37 de 42 (88%) |
+| Perguntas sobre os dados | 25 de 30 (83%) |
+| Pedidos perigosos ou maliciosos barrados | 12 de 12 (100%) |
+| Só as perguntas **inéditas** | 10 de 12 (83%) |
+
+As inéditas foram reservadas para medir e nunca usadas para ajustar o robô. São poucas: cada uma vale 8 pontos percentuais.
+
+Os cinco erros:
+
+- **Salário corrigido pela inflação sem ninguém pedir (2).** A mediana de cientista de dados em São Paulo saiu R$ 11.079, contra R$ 11.000 sem correção, e a resposta não avisou da correção. O mesmo ocorreu na comparação entre homens e mulheres.
+- **Texto certo, tabela diferente (2).** O robô respondeu "25 estados" e "março de 2022", os valores corretos, mas a consulta trouxe a lista inteira em vez do resultado pedido. Continuam contados como erro, porque a regra foi definida antes da medição.
+- **Pergunta específica, resposta ampla (1).** Pediram vendedor do comércio varejista; ele somou todas as ocupações com "vendedor" no nome.
 <!-- /RESULTADOS -->
 
 ### Erros que o robô cometeu e como foram corrigidos
