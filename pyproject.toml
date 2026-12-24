@@ -1,5 +1,5 @@
 [project]
-name = "trusted-analytics-agent"
+name = "carteira-aberta"
 version = "0.1.0"
 description = "Agente de analytics multi-agente com semantic layer, guardrails, memória e evals."
 requires-python = ">=3.12"

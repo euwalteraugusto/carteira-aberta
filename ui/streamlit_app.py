@@ -20,7 +20,7 @@ import streamlit as st
 
 API_URL = os.environ.get("API_URL", "")
 SOURCE = "Novo CAGED (Ministério do Trabalho e Emprego)"
-REPO = "https://github.com/euwalteraugusto/trusted-analytics-agent"
+REPO = "https://github.com/euwalteraugusto/carteira-aberta"
 BLUE = "#257de0"
 SUGGESTIONS = [
     ("Que parcela das contratações em tecnologia foi para jovens de 18 a 24 anos em cada ano, "

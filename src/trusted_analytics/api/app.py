@@ -63,7 +63,7 @@ def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Trusted Analytics Agent", version="0.1.0")
+    app = FastAPI(title="Carteira Aberta", version="0.1.0")
     protected = [Depends(require_api_key)]
 
     @app.get("/health")

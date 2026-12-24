@@ -16,7 +16,7 @@ Isso é uma versão simplificada do modelo **C4** (Contexto, Containers, Compone
 
 ```mermaid
 flowchart LR
-    U([Analista / Gestor]) -->|pergunta em linguagem natural| S[Trusted Analytics Agent]
+    U([Analista / Gestor]) -->|pergunta em linguagem natural| S[Carteira Aberta]
     S -->|resposta, gráfico, SQL usado| U
     S -->|prompts| L[(LLM: Claude, Ollama ou demo)]
     S -->|consultas read-only| D[(Warehouse DuckDB)]

@@ -1,12 +1,12 @@
 # Carteira Aberta
 
-**Trusted Analytics Agent:** dados oficiais de emprego e um robô multi-agente que mostra as contas.
+Dados oficiais de emprego e um robô multi-agente que mostra as contas.
 
 > Li que a IA está tirando vagas em tecnologia e fui conferir nos dados oficiais: **as contratações em TI começaram a cair antes do ChatGPT, e o maior tombo foi em 2023.** Este projeto reúne a página com esses achados e o robô que responde perguntas sobre 58 meses de emprego formal no Brasil, com cada consulta executada e validada antes da resposta.
 
 ![Página Carteira Aberta: contratações em TI mês a mês, com a data de lançamento do ChatGPT](docs/imagens/carteira-aberta.png)
 
-A página tem a história dos dados, uma ficha para cada uma de 28 profissões e respostas reais do robô. Para abrir: `python -m http.server 8600 -d site` e acesse `http://localhost:8600`. O mesmo conteúdo em 8 páginas está no [carrossel em PDF](divulgacao/carrossel.pdf).
+A página tem a história dos dados, uma ficha para cada uma de 28 profissões e respostas reais do robô. **[Abrir a página](https://euwalteraugusto.github.io/carteira-aberta/)**. O mesmo conteúdo em 8 páginas está no [carrossel em PDF](divulgacao/carrossel.pdf).
 
 Fonte: microdados do Novo CAGED (Ministério do Trabalho e Emprego), de janeiro de 2022 a outubro de 2026. Projeto de portfólio e aprendizado, desenvolvido em colaboração com o Claude Code; as decisões estão nas [ADRs](docs/adr/).
 
