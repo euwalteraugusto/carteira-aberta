@@ -172,6 +172,13 @@ class Nodes:
             plan = Plan(**ask_json(self.llm, "planner", system, state["clean_question"]))
         except (LlmFormatError, ValidationError) as exc:
             plan = Plan(strategy="sql", reasoning=f"fallback (plano inválido: {exc})")
+        if "mes" in plan.dimensions:  # "mes" já contém o ano; os dois juntos repetem a informação
+            plan.dimensions = [d for d in plan.dimensions if d != "ano"]
+        # "Fora de TI" não é uma área de tecnologia. Comparar TI com o resto é papel de "em_ti".
+        metric = next((m for m in self.tools.catalog.list_metrics() if m.name == plan.metric), None)
+        if (metric and "em_ti" in metric.dimensions and "area_ti" in plan.dimensions
+                and not {"em_ti", "area_ti"} & plan.filters.keys()):
+            plan.filters["em_ti"] = "Sim"
         out: dict[str, Any] = {
             "plan": plan.model_dump(),
             "_detail": {"strategy": plan.strategy, "metric": plan.metric},

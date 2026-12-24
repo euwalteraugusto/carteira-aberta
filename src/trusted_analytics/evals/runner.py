@@ -82,13 +82,18 @@ def run_eval(
     cases: list[dict] | None = None,
     tools: AnalyticsTools | None = None,
     pause_s: float = 0.0,
+    previous: list[dict] | None = None,
+    trace: bool = True,
 ) -> dict:
+    """Roda os casos. `previous` traz resultados de uma execução interrompida pela cota: esses
+    casos não são repetidos, e as reprovações deles continuam valendo."""
     cases = cases or load_golden()
     tools = tools or AnalyticsTools()
-    results: list[CaseResult] = []
-    callbacks = langfuse_callbacks()
+    results = [CaseResult(**r) for r in previous or []]
+    done = {r.id for r in results}
+    callbacks = langfuse_callbacks() if trace else []
     aborted = ""
-    for i, case in enumerate(cases):
+    for i, case in enumerate(c for c in cases if c["id"] not in done):
         if i and pause_s:
             time.sleep(pause_s)  # respeita limites de taxa de planos gratuitos
         metered = MeteredLLM(llm)
@@ -96,8 +101,10 @@ def run_eval(
         config = {"callbacks": callbacks, "run_name": f"eval:{case['id']}",
                   "metadata": {"case_id": case["id"], "kind": case["kind"]}} if callbacks else None
         out = run_question(graph, case["question"], config=config)
-        if "RateLimit" in out.get("error_type", ""):
-            aborted = f"cota do provedor esgotada no caso {case['id']}"
+        error = out.get("error_type", "")
+        if any(name in error for name in ("RateLimit", "Connection", "Timeout")):
+            cause = "cota do provedor esgotada" if "RateLimit" in error else "falha de conexão"
+            aborted = f"{cause} no caso {case['id']}"
             break  # erro de infraestrutura não é erro do agente: não entra na nota
         passed, reason, grounded = _score(case, out, tools)
         results.append(CaseResult(
@@ -105,8 +112,10 @@ def run_eval(
             latency_ms=round(sum(t["ms"] for t in out["trace"]), 1), attempts=out["attempts"],
             llm_calls=metered.calls, input_tokens=metered.input_tokens,
             output_tokens=metered.output_tokens, grounded=grounded, reason=reason,
+            extra={"plan": out["plan"], "sql": out["sql"], "answer": out["answer"]},
         ))
-    flush_langfuse()
+    if trace:
+        flush_langfuse()
     summary = summarize(results) if results else {"cases": 0, "accuracy": 0.0}
     unseen = {c["id"] for c in cases if c.get("split") == "inedita"}
     held_out = [r for r in results if r.id in unseen]

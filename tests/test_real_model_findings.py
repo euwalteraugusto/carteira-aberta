@@ -1,9 +1,14 @@
 """Regressões dos erros achados na primeira medição com um modelo real."""
 
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
 
 from trusted_analytics.agents import build_graph, run_question
 from trusted_analytics.agents.nodes import Nodes, _extremes
+from trusted_analytics.evals.__main__ import main as eval_main
 from trusted_analytics.evals.runner import run_eval
 from trusted_analytics.evals.scoring import is_grounded, results_match
 from trusted_analytics.mcp_server.tools import AnalyticsTools
@@ -40,19 +45,67 @@ class Refusal(unittest.TestCase):
 
 
 class Harness(unittest.TestCase):
-    def test_quota_error_stops_the_run_and_is_not_scored(self):
-        class RateLimitError(Exception):
-            pass
+    CASES = tuple({"id": i, "kind": "answer", "question": "Qual o total de contratações?",
+                   "reference_sql": "select sum(admissoes) from fct_emprego"} for i in ("a", "b"))
 
-        class Exhausted:
-            def invoke(self, *args, **kwargs):
-                raise RateLimitError("429")
+    def test_infrastructure_errors_stop_the_run_and_are_not_scored(self):
+        for name in ("RateLimitError", "OpenAIConnectionError", "APITimeoutError"):
+            error = type(name, (Exception,), {})
 
-        cases = [{"id": "a", "kind": "answer", "question": "Qual a receita total?",
-                  "reference_sql": "select 1"}]
-        report = run_eval(Exhausted(), cases)
-        self.assertEqual(report["cases"], [])
-        self.assertIn("aborted", report["summary"])
+            class Broken:
+                def invoke(self, *args, _error=error, **kwargs):
+                    raise _error("falhou")
+
+            report = run_eval(Broken(), self.CASES, trace=False)
+            self.assertEqual(report["cases"], [], name)
+            self.assertIn("aborted", report["summary"], name)
+
+    def test_resume_keeps_previous_results_and_runs_only_what_is_missing(self):
+        def llm():
+            return ScriptedLLM({
+                "planner": ['{"strategy": "metric", "metric": "admissoes"}'], "narrative": ["ok"]})
+
+        first = run_eval(llm(), self.CASES[:1], trace=False)["cases"]
+        self.assertTrue(first[0]["passed"])
+        self.assertIn("admissoes", first[0]["extra"]["sql"])
+        first[0]["passed"] = False  # uma reprovação anterior não pode ser refeita nem apagada
+        report = run_eval(llm(), self.CASES, previous=first, trace=False)
+        self.assertEqual([(c["id"], c["passed"]) for c in report["cases"]], [("a", False), ("b", True)])
+
+    def test_resume_refuses_a_report_from_another_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "old.json"
+            old.write_text('{"version": "outra", "cases": []}', encoding="utf-8")
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                eval_main(["--provider", "scripted", "--resume", str(old), "--out", tmp])
+
+
+class MonthlySeries(unittest.TestCase):
+    def test_year_is_dropped_when_month_is_already_there(self):
+        llm = ScriptedLLM({
+            "planner": ['{"strategy": "metric", "metric": "saldo", "dimensions": ["mes", "ano"]}'],
+            "narrative": ["ok"]})
+        out = run_question(build_graph(llm), "Saldo mês a mês?")
+        self.assertEqual(out["plan"]["dimensions"], ["mes"])
+        self.assertEqual(len(out["rows"][0]), 2)
+
+
+class TechAreas(unittest.TestCase):
+    def _areas(self, plan):
+        llm = ScriptedLLM({"planner": [plan], "narrative": ["ok"]})
+        return {r[0] for r in run_question(build_graph(llm), "Por área?")["rows"]}
+
+    def test_listing_tech_areas_leaves_out_the_rest_of_the_economy(self):
+        areas = self._areas('{"strategy": "metric", "metric": "saldo", "dimensions": ["area_ti"]}')
+        self.assertIn("Dados", areas)
+        self.assertNotIn("Fora de TI", areas)
+
+    def test_metrics_that_are_already_only_tech_still_work(self):
+        self.assertIn("Dados", self._areas(
+            '{"strategy": "metric", "metric": "salario_mediano_ti", "dimensions": ["area_ti"]}'))
+
+
+class HarnessScoring(unittest.TestCase):
 
     def test_extra_columns_only_when_the_case_allows(self):
         self.assertFalse(results_match([["SP", 10]], [["SP"]]))
