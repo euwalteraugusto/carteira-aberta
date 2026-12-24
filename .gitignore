@@ -13,7 +13,7 @@ __pycache__/
 *.key
 *.pem
 
-# Dados (nunca versionar os CSVs do Olist nem o warehouse gerado)
+# Dados (nunca versionar os microdados nem o warehouse gerado)
 data/raw/*
 data/warehouse/*
 !data/raw/.gitkeep
