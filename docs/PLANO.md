@@ -9,7 +9,7 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 | Componente | Estado | Observação |
 |---|---|---|
 | Dados e semantic layer | pronto | dbt + DuckDB, 9 métricas; conferido com o número oficial do Novo CAGED |
-| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado; medição com modelo real em andamento no tema novo |
+| Agentes (LangGraph) | pronto | 10 nós; testado com LLM roteirizado; medição com modelo real: 37 de 42, sendo 10 de 12 nas inéditas |
 | Segurança em camadas | pronto | ver ADR-0006, com limites documentados |
 | Memória e cache | pronto com ressalvas | Redis real testado no CI; recall por palavras; mem0 planejado |
 | Eval harness e CI | pronto com ressalvas | o gate offline mede o pipeline, não um LLM |
@@ -17,7 +17,7 @@ Um agente de analytics confiável, de ponta a ponta, que demonstra arquitetura m
 
 ## Próximos passos
 
-1. **Fechar a medição com o modelo real** nas 42 perguntas sobre emprego, com a nota das 12 inéditas em separado.
+1. **Corrigir os erros da medição** (37 de 42): avisar quando o salário é corrigido pela inflação e respeitar a ocupação exata. Medir de novo exige perguntas inéditas novas.
 2. **Publicar o painel** em hospedagem gratuita. O banco do agente tem cerca de 190 MB, acima do limite de 100 MB por arquivo do GitHub: precisa ser reduzido ou distribuído à parte.
 3. **Langfuse:** enviar as notas dos evals junto com os traces.
 4. **Busca semântica:** trocar o recall por palavras por embeddings.
