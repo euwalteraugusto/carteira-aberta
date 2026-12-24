@@ -382,7 +382,9 @@ class Nodes:
             f"Resultado truncado: {result['truncated']}"
         )
         answer = ask_text(self.llm, "narrative", prompts.NARRATIVE, user)
-        # Por código: o aviso não pode depender do modelo.
+        # Por código: nem a troca de "média" por "mediana" nem o aviso podem depender do modelo.
+        if "mediano" in (plan.get("metric") or ""):
+            answer = answer.replace("em média", "na mediana").replace("Em média", "Na mediana")
         if result["truncated"]:
             answer += "\n\nObservação: este texto considera só as primeiras linhas do resultado."
         elif len(rows) > len(sent):

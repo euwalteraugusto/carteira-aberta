@@ -90,6 +90,14 @@ class MonthlySeries(unittest.TestCase):
         self.assertEqual(len(out["rows"][0]), 2)
 
 
+class MedianIsNotMean(unittest.TestCase):
+    def test_median_is_never_described_as_an_average(self):
+        llm = ScriptedLLM({
+            "planner": ['{"strategy": "metric", "metric": "salario_mediano_ti"}'],
+            "narrative": ["O profissional ganha, em média, R$ 5.000."]})
+        self.assertIn("na mediana", run_question(build_graph(llm), "Quanto ganha?")["answer"])
+
+
 class TechAreas(unittest.TestCase):
     def _areas(self, plan):
         llm = ScriptedLLM({"planner": [plan], "narrative": ["ok"]})
