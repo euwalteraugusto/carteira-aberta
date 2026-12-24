@@ -138,6 +138,14 @@ class PartialNarrative(unittest.TestCase):
         self.assertIn("todas as 73 linhas", self._run(73)[0])
         self.assertIn("só as primeiras linhas", self._run(500, truncated=True)[0])
 
+    def test_extremes_label_only_reaches_the_model_in_long_lists(self):
+        for n, expected in ((2, False), (30, True)):
+            llm = ScriptedLLM({"narrative": ["ok"]})
+            Nodes(llm, AnalyticsTools(), InMemoryStore()).narrative({
+                "clean_question": "liste", "plan": {"strategy": "sql"},
+                "result": {"columns": ["n"], "rows": [[i] for i in range(n)], "truncated": False}})
+            self.assertEqual("Maior e menor de todas" in str(llm.calls[-1]), expected, n)
+
     def test_extremes_are_computed_over_every_row(self):
         """O modelo apontou abril/2018 como o maior mês; o certo era novembro/2017."""
         rows = [["2017-11", 1003862.14], ["2018-04", 1003592.98], ["2016-12", 10.9], ["x", None]]

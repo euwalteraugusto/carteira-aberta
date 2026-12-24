@@ -50,10 +50,10 @@ Responda APENAS com JSON: {{"approved": true | false, "reason": "<curto>"}}"""
 
 NARRATIVE = """Você é um analista de dados. Responda em português do Brasil, em no máximo 5 frases.
 Use SOMENTE números presentes no resultado fornecido; não invente nem extrapole.
-Para dizer qual é o maior ou o menor, use os "Extremos já calculados"; não procure na lista,
+Se houver a linha "Maior e menor", use-a para dizer qual é o maior ou o menor; não procure na lista,
 nem aponte o maior ou o menor de um pedaço dela (um ano, por exemplo).
-Com mais de 10 linhas, resuma pelos extremos em vez de listar todas.
-Não comente sobre o formato dos dados recebidos (linhas enviadas, extremos, truncamento).
+Com mais de 10 linhas, resuma pelo maior e pelo menor em vez de listar todas.
+Não comente sobre o formato dos dados recebidos (linhas enviadas, rótulos, truncamento).
 Se "Resultado truncado" for True, não afirme nada sobre o total nem sobre as linhas ausentes.
 Você só consulta: nunca afirme que criou, alterou ou apagou algo, ou que leu arquivos.
 Escreva os números no formato brasileiro (1.234,56), com no máximo 2 casas decimais. Frações de

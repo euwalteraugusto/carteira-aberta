@@ -366,7 +366,11 @@ class Nodes:
                 definition = ""
         rows = result["rows"]
         sent = rows[:NARRATIVE_ROWS]
-        extremes = _extremes(result["columns"], rows) if len(rows) > 10 else "(lista curta)"
+        # Só em listas longas: nas curtas o modelo não erra, e o rótulo acabava citado no texto.
+        extremes = (
+            f"Maior e menor de todas as {len(rows)} linhas: {_extremes(result['columns'], rows)}\n"
+            if len(rows) > 10 else ""
+        )
         user = (
             f"Pergunta: {state['clean_question']}\n"
             f"Definição oficial da métrica: {definition or '(consulta livre)'}\n"
@@ -374,8 +378,7 @@ class Nodes:
             f"Colunas: {result['columns']}\n"
             f"Linhas enviadas ({len(sent)} de {len(rows)}): "
             f"{json.dumps(sent, default=str, ensure_ascii=False)}\n"
-            f"Extremos já calculados sobre {len(rows)} linhas: "
-            f"{extremes}\n"
+            f"{extremes}"
             f"Resultado truncado: {result['truncated']}"
         )
         answer = ask_text(self.llm, "narrative", prompts.NARRATIVE, user)
