@@ -1,73 +1,87 @@
 # Semantic layer: cada métrica é definida UMA vez aqui.
 # O agente consulta este catálogo e não improvisa fórmulas.
-version: 1
+# `amostra` + `amostra_minima`: ao detalhar, grupos com menos contratações que o mínimo saem do
+# resultado, para um salário de 2 pessoas não liderar um ranking.
+version: 2
 
 tables:
-  fct_orders:
-    description: "Fato de pedidos. Grão: 1 linha por pedido."
-  fct_order_items:
-    description: "Fato de itens de pedido. Grão: 1 linha por item."
+  fct_emprego:
+    description: "Contratações e desligamentos com carteira assinada. Grão: mês x UF x ocupação x faixa etária x sexo."
+  fct_admissoes_ti:
+    description: "Contratações em ocupações de tecnologia. Grão: 1 linha por contratação."
 
 metrics:
-  - name: revenue
-    label: "Receita"
-    description: "Soma do valor dos itens (sem frete) de pedidos não cancelados."
-    table: fct_orders
-    expression: "sum(items_value) filter (where is_canceled = 0)"
-    dimensions: [purchase_month, customer_state, order_status]
+  - name: admissoes
+    label: "Contratações"
+    description: "Quantidade de contratações com carteira assinada."
+    table: fct_emprego
+    expression: "sum(admissoes)"
+    dimensions: &emprego [mes, ano, uf, ocupacao, area_ti, em_ti, faixa_etaria, sexo, jan_a_out]
 
-  - name: orders_count
-    label: "Pedidos"
-    description: "Quantidade de pedidos (todos os status)."
-    table: fct_orders
-    expression: "count(*)"
-    dimensions: [purchase_month, customer_state, order_status]
+  - name: desligamentos
+    label: "Desligamentos"
+    description: "Quantidade de desligamentos (demissões, pedidos de demissão e fins de contrato)."
+    table: fct_emprego
+    expression: "sum(desligamentos)"
+    dimensions: *emprego
 
-  - name: avg_ticket
-    label: "Ticket médio"
-    description: "Receita dividida pela quantidade de pedidos não cancelados."
-    table: fct_orders
-    expression: "sum(items_value) filter (where is_canceled = 0) / nullif(count(*) filter (where is_canceled = 0), 0)"
-    dimensions: [purchase_month, customer_state]
+  - name: saldo
+    label: "Saldo de vagas"
+    description: "Contratações menos desligamentos."
+    table: fct_emprego
+    expression: "sum(saldo)"
+    dimensions: *emprego
 
-  - name: freight_total
-    label: "Frete total"
-    description: "Soma do frete de pedidos não cancelados."
-    table: fct_orders
-    expression: "sum(freight_value) filter (where is_canceled = 0)"
-    dimensions: [purchase_month, customer_state]
+  - name: salario_medio
+    label: "Salário médio de contratação"
+    description: "Média do salário de contratação, em valores da época (regra oficial do Novo CAGED: sem contratos intermitentes e sem valores fora de 0,3 a 150 salários mínimos)."
+    table: fct_emprego
+    expression: "sum(salario_soma) / nullif(sum(salario_n), 0)"
+    dimensions: *emprego
+    amostra: "sum(salario_n)"
+    amostra_minima: 30
 
-  - name: avg_delivery_days
-    label: "Prazo médio de entrega (dias)"
-    description: "Média de dias entre a compra e a entrega, apenas pedidos entregues."
-    table: fct_orders
-    expression: "avg(delivery_days)"
-    dimensions: [purchase_month, customer_state]
+  - name: salario_medio_real
+    label: "Salário médio de contratação corrigido"
+    description: "Média do salário de contratação corrigida pela inflação (INPC) para valores de outubro de 2026. Use para comparar anos ou meses."
+    table: fct_emprego
+    expression: "sum(salario_real_soma) / nullif(sum(salario_n), 0)"
+    dimensions: *emprego
+    amostra: "sum(salario_n)"
+    amostra_minima: 30
 
-  - name: late_delivery_rate
-    label: "Taxa de atraso"
-    description: "Fração de pedidos entregues após a data estimada (entre os entregues)."
-    table: fct_orders
-    expression: "avg(is_late)"
-    dimensions: [purchase_month, customer_state]
+  - name: participacao_jovens
+    label: "Participação de jovens nas contratações"
+    description: "Fração das contratações que foi para pessoas de 18 a 24 anos. É a melhor aproximação de vagas de iniciantes: a base não informa o nível (júnior, pleno, sênior)."
+    table: fct_emprego
+    expression: "sum(admissoes) filter (where faixa_etaria = '18 a 24') / nullif(sum(admissoes), 0)"
+    dimensions: &participacao_j [mes, ano, uf, ocupacao, area_ti, em_ti, sexo, jan_a_out]
+    amostra: "sum(admissoes)"
+    amostra_minima: 30
 
-  - name: cancel_rate
-    label: "Taxa de cancelamento"
-    description: "Fração de pedidos cancelados."
-    table: fct_orders
-    expression: "avg(is_canceled)"
-    dimensions: [purchase_month, customer_state]
+  - name: participacao_mulheres
+    label: "Participação de mulheres nas contratações"
+    description: "Fração das contratações que foi para mulheres."
+    table: fct_emprego
+    expression: "sum(admissoes) filter (where sexo = 'Mulher') / nullif(sum(admissoes), 0)"
+    dimensions: [mes, ano, uf, ocupacao, area_ti, em_ti, faixa_etaria, jan_a_out]
+    amostra: "sum(admissoes)"
+    amostra_minima: 30
 
-  - name: avg_review_score
-    label: "Nota média de avaliação"
-    description: "Média das notas (1 a 5) dos pedidos avaliados."
-    table: fct_orders
-    expression: "avg(review_score)"
-    dimensions: [purchase_month, customer_state]
+  - name: salario_mediano_ti
+    label: "Salário mediano de contratação em tecnologia"
+    description: "Mediana do salário de contratação em ocupações de tecnologia, em valores da época: metade foi contratada por menos, metade por mais. Preferível à média para profissões de tecnologia."
+    table: fct_admissoes_ti
+    expression: "median(salario)"
+    dimensions: &ti [mes, ano, uf, ocupacao, area_ti, faixa_etaria, sexo, escolaridade, jan_a_out]
+    amostra: "count(salario)"
+    amostra_minima: 30
 
-  - name: category_revenue
-    label: "Receita por categoria"
-    description: "Soma do preço dos itens vendidos (sem frete), de pedidos não cancelados."
-    table: fct_order_items
-    expression: "sum(price) filter (where order_status <> 'canceled')"
-    dimensions: [product_category, seller_state, purchase_month, customer_state]
+  - name: salario_mediano_real_ti
+    label: "Salário mediano de contratação em tecnologia corrigido"
+    description: "Mediana do salário de contratação em tecnologia, corrigida pela inflação (INPC) para valores de outubro de 2026. Use para comparar anos ou meses."
+    table: fct_admissoes_ti
+    expression: "median(salario_real)"
+    dimensions: *ti
+    amostra: "count(salario_real)"
+    amostra_minima: 30

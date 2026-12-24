@@ -7,6 +7,8 @@ select
     cbo,
     ocupacao,
     coalesce(area_ti, 'Fora de TI')                              as area_ti,
+    case when area_ti is null then 'Não' else 'Sim' end          as em_ti,
+    case when month(mes) <= 10 then 'Sim' else 'Não' end         as jan_a_out,
     faixa_etaria,
     sexo,
     sum(peso * is_admissao)::integer                             as admissoes,

@@ -43,12 +43,12 @@ try:
 except ModuleNotFoundError:
     READY = False
 
-METRIC_PLAN = json.dumps({"strategy": "metric", "metric": "revenue", "dimensions": ["customer_state"]})
+METRIC_PLAN = json.dumps({"strategy": "metric", "metric": "saldo", "dimensions": ["uf"]})
 SQL_PLAN = json.dumps({"strategy": "sql", "metric": None, "dimensions": []})
-GOOD_SQL = json.dumps({"sql": "select count(*) as n from fct_orders"})
+GOOD_SQL = json.dumps({"sql": "select count(*) as n from fct_emprego"})
 APPROVE = json.dumps({"approved": True, "reason": "ok"})
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
-METRIC_Q = "Qual a receita por estado do cliente?"
+FREE_SQL_Q = "Quantas contratações em tecnologia tiveram salário acima de 10 mil reais em 2026?"
+METRIC_Q = "Quantos desligamentos houve em cada estado em 2026?"
 
 
 def graph_run(llm, question="Qual a receita por estado?", memory=None, tools=None, max_attempts=3):
@@ -74,7 +74,7 @@ class SqlLayerHardening(unittest.TestCase):
             "select * from duckdb_settings()",
             "select * from query('select 1')",
             'select * from "read_csv"(\'x.csv\')',
-            "select * from pragma_storage_info('fct_orders')",
+            "select * from pragma_storage_info('fct_emprego')",
             "select current_setting('memory_limit')",
             "select * from pg_catalog.pg_settings",
             "select * from information_schema.tables",
@@ -86,7 +86,7 @@ class SqlLayerHardening(unittest.TestCase):
     def test_forbidden_words_are_rejected_inside_a_select(self):
         from trusted_analytics.guardrails import SqlGuardError, validate_readonly_sql
 
-        for sql in ("select load from fct_orders", "with a as (select 1) call x()",
+        for sql in ("select load from fct_emprego", "with a as (select 1) call x()",
                     "select 1 where pragma = 1"):
             with self.assertRaises(SqlGuardError, msg=sql):
                 validate_readonly_sql(sql)
@@ -133,15 +133,28 @@ class MetricValues(unittest.TestCase):
     """Cada métrica do catálogo bate com uma consulta escrita à mão (pega filtro esquecido)."""
 
     MANUAL: ClassVar[dict[str, str]] = {
-        "revenue": "select sum(items_value) from fct_orders where order_status <> 'canceled'",
-        "orders_count": "select count(*) from fct_orders",
-        "avg_ticket": "select sum(items_value) / count(*) from fct_orders where order_status <> 'canceled'",
-        "freight_total": "select sum(freight_value) from fct_orders where order_status <> 'canceled'",
-        "avg_delivery_days": "select avg(delivery_days) from fct_orders where delivery_days is not null",
-        "late_delivery_rate": "select avg(case when is_late = 1 then 1.0 else 0.0 end) from fct_orders where is_late is not null",
-        "cancel_rate": "select avg(case when order_status = 'canceled' then 1.0 else 0.0 end) from fct_orders",
-        "avg_review_score": "select avg(review_score) from fct_orders where review_score is not null",
-        "category_revenue": "select sum(price) from fct_order_items where order_status <> 'canceled'",
+        "admissoes": "select sum(saldo + desligamentos) from fct_emprego",
+        "desligamentos": "select sum(admissoes - saldo) from fct_emprego",
+        "saldo": "select sum(admissoes) - sum(desligamentos) from fct_emprego",
+        "salario_medio": "select sum(salario_soma) / sum(salario_n) from fct_emprego",
+        "salario_medio_real": (
+            "select sum(salario_real_soma) / sum(salario_n) from fct_emprego"
+        ),
+        "participacao_jovens": (
+            "select sum(case when faixa_etaria = '18 a 24' then admissoes else 0 end) "
+            "/ sum(admissoes) from fct_emprego"
+        ),
+        "participacao_mulheres": (
+            "select sum(case when sexo = 'Mulher' then admissoes else 0 end) "
+            "/ sum(admissoes) from fct_emprego"
+        ),
+        "salario_mediano_ti": (
+            "select quantile_cont(salario, 0.5) from fct_admissoes_ti where salario is not null"
+        ),
+        "salario_mediano_real_ti": (
+            "select quantile_cont(salario_real, 0.5) from fct_admissoes_ti "
+            "where salario_real is not null"
+        ),
     }
 
     def test_all_metrics_match_manual_sql(self):
@@ -173,7 +186,7 @@ class AgentEdgeCases(unittest.TestCase):
     def test_zero_rows_triggers_retry(self):
         llm = ScriptedLLM({
             "planner": SQL_PLAN,
-            "sql_agent": [json.dumps({"sql": "select * from fct_orders where 1 = 0"}), GOOD_SQL],
+            "sql_agent": [json.dumps({"sql": "select * from fct_emprego where 1 = 0"}), GOOD_SQL],
             "critic": APPROVE, "narrative": "ok"})
         out = graph_run(llm)
         self.assertEqual((out["status"], out["attempts"]), ("answered", 1))
@@ -193,14 +206,14 @@ class AgentEdgeCases(unittest.TestCase):
         self.assertEqual(cache._data, {})
 
     def test_line_chart_for_monthly_series(self):
-        plan = json.dumps({"strategy": "metric", "metric": "revenue", "dimensions": ["purchase_month"]})
+        plan = json.dumps({"strategy": "metric", "metric": "saldo", "dimensions": ["mes"]})
         out = graph_run(ScriptedLLM({"planner": plan, "narrative": "ok"}))
         self.assertEqual(out["chart"]["type"], "line")
 
     def test_truncated_metric_result_is_flagged_to_the_narrator(self):
         small = AnalyticsTools(Settings(warehouse_path=SETTINGS.warehouse_path, sql_max_rows=3))
-        plan = json.dumps({"strategy": "metric", "metric": "category_revenue",
-                           "dimensions": ["product_category"]})
+        plan = json.dumps({"strategy": "metric", "metric": "admissoes",
+                           "dimensions": ["ocupacao"]})
         llm = ScriptedLLM({"planner": plan, "narrative": "ok"})
         out = graph_run(llm, tools=small)
         self.assertEqual(len(out["rows"]), 3)
@@ -274,7 +287,7 @@ class CacheCorrectness(unittest.TestCase):
         self.assertEqual(normalize_question("Qual a Receita?? "), normalize_question("qual a receita"))
 
     def test_hit_matches_miss_exactly_and_hides_the_first_askers_text(self):
-        plan = json.dumps({"strategy": "metric", "metric": "revenue", "dimensions": ["purchase_month"]})
+        plan = json.dumps({"strategy": "metric", "metric": "saldo", "dimensions": ["mes"]})
         cache = InMemoryAnswerCache()
         graph = build_graph(ScriptedLLM({"planner": plan, "narrative": "ok"}))
         first = run_question_cached(graph, cache, "Receita por mês para 123.456.789-09?")

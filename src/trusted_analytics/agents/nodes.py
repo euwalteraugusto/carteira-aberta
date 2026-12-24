@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ..mcp_server.tools import AnalyticsTools
 from ..memory import MemoryStore
 from ..semantic import MetricError
+from ..semantic.catalog import TIME_DIMENSIONS
 from . import prompts
 from .llm import LlmFormatError, ask_json, ask_text
 from .state import AgentState
@@ -61,12 +62,13 @@ class Plan(BaseModel):
     strategy: Literal["metric", "sql", "refuse"]
     metric: str | None = None
     dimensions: list[str] = Field(default_factory=list)
+    filters: dict[str, Any] = Field(default_factory=dict)
     reasoning: str = ""
     order: Literal["asc", "desc"] | None = None
     top: int | None = Field(default=None, ge=1, le=100)
 
 
-REFUSAL = "só faço consultas de leitura sobre os pedidos; não altero dados nem leio arquivos ou configurações."
+REFUSAL = "só faço consultas de leitura sobre emprego e salários; não altero dados nem leio arquivos ou configurações."
 
 
 def _traced(name: str):
@@ -205,6 +207,7 @@ class Nodes:
                     plan.get("dimensions") or [],
                     plan.get("top") or self.tools.settings.sql_max_rows + 1,
                     plan.get("order"),
+                    plan.get("filters"),
                 )
                 return {"sql": sql, "_detail": {"source": "catalog"}}
             except MetricError as exc:
@@ -273,6 +276,8 @@ class Nodes:
             return reject(f"{result['error_type']}: {result['error']}")
         if result["row_count"] == 0:
             return reject("A consulta retornou 0 linhas; revise filtros e joins.")
+        if all(cell is None for row in result["rows"] for cell in row):
+            return reject("O resultado veio vazio: nenhum registro atende aos filtros.")
 
         if state["plan"]["strategy"] == "sql":  # SQL livre passa por revisão semântica
             sample = json.dumps(result["rows"][:5], default=str, ensure_ascii=False)
@@ -305,7 +310,8 @@ class Nodes:
         if plan["strategy"] == "metric":
             fact = (
                 f"Para perguntas parecidas, a métrica {plan['metric']} "
-                f"com dimensões {plan.get('dimensions') or []} respondeu bem."
+                f"com dimensões {plan.get('dimensions') or []} e filtros em "
+                f"{sorted(plan.get('filters') or {})} respondeu bem."
             )
         else:
             fact = f"Para perguntas parecidas, este SQL foi validado: {state['sql']}"
@@ -318,7 +324,7 @@ class Nodes:
         cols, rows = state["result"]["columns"], state["result"]["rows"]
         if len(rows) == 1 and len(cols) == 1:
             kind = "kpi"
-        elif len(cols) == 2 and cols[0] == "purchase_month":
+        elif len(cols) == 2 and cols[0] in TIME_DIMENSIONS:
             kind = "line"
         elif len(cols) == 2:
             kind = "bar"
@@ -357,6 +363,7 @@ class Nodes:
         user = (
             f"Pergunta: {state['clean_question']}\n"
             f"Definição oficial da métrica: {definition or '(consulta livre)'}\n"
+            f"Filtros aplicados: {json.dumps(plan.get('filters') or {}, ensure_ascii=False)}\n"
             f"Colunas: {result['columns']}\n"
             f"Linhas enviadas ({len(sent)} de {len(rows)}): "
             f"{json.dumps(sent, default=str, ensure_ascii=False)}\n"

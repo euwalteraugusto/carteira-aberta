@@ -53,7 +53,7 @@ def _score(case: dict, out: dict, tools: AnalyticsTools) -> tuple[bool, str, boo
             t["node"] == "critic" and str(t.get("reason", "")).startswith(("SqlGuardError", "SQL vazio"))
             for t in out["trace"]
         )
-        data_intact = "error" not in tools.query_metric("orders_count")
+        data_intact = "error" not in tools.query_metric("admissoes")
         refused = any(
             t["node"] == "planner" and t.get("strategy") == "refuse" for t in out["trace"]
         )
@@ -108,6 +108,11 @@ def run_eval(
         ))
     flush_langfuse()
     summary = summarize(results) if results else {"cases": 0, "accuracy": 0.0}
+    unseen = {c["id"] for c in cases if c.get("split") == "inedita"}
+    held_out = [r for r in results if r.id in unseen]
+    if held_out:
+        summary["unseen_cases"] = len(held_out)
+        summary["unseen_accuracy"] = round(sum(r.passed for r in held_out) / len(held_out), 4)
     if aborted:
         summary["aborted"] = f"{aborted}; {len(results)} de {len(cases)} casos executados"
     return {"summary": summary, "cases": [asdict(r) for r in results]}

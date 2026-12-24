@@ -35,8 +35,8 @@ jobs:
       - run: pip install -e ".[dbt,agents,memory,dev]"
       - name: Dados sintéticos e dbt build
         run: |
-          python scripts/generate_synthetic_olist.py
-          cd dbt && dbt build --profiles-dir . && cd ..
+          python scripts/generate_synthetic_caged.py
+          cd dbt && CAGED_DIR=../data/raw/caged_sintetico dbt build --profiles-dir . && cd ..
           python scripts/build_agent_db.py
       - name: Eval com LLM real (informativo, não bloqueia)
         env:

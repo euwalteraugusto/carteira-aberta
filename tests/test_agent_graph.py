@@ -13,7 +13,7 @@ except ModuleNotFoundError:
     READY = False
 
 METRIC_PLAN = json.dumps(
-    {"strategy": "metric", "metric": "revenue", "dimensions": ["customer_state"], "reasoning": "x"}
+    {"strategy": "metric", "metric": "saldo", "dimensions": ["uf"], "reasoning": "x"}
 )
 SQL_PLAN = json.dumps({"strategy": "sql", "metric": None, "dimensions": [], "reasoning": "x"})
 APPROVE = json.dumps({"approved": True, "reason": "ok"})
@@ -37,7 +37,7 @@ class AgentGraphBehavior(unittest.TestCase):
         llm = ScriptedLLM({"planner": METRIC_PLAN, "narrative": "Receita por UF calculada."})
         out = self.run_graph(llm)
         self.assertTrue(out["approved"])
-        self.assertIn("sum(items_value)", out["sql"])
+        self.assertIn("sum(saldo)", out["sql"])
         self.assertEqual(out["chart"]["type"], "bar")
         self.assertEqual([t["node"] for t in out["trace"]], FULL_PATH)
         # caminho da métrica: só planner e narrative usam LLM (sql agent e critic são determinísticos)
@@ -46,8 +46,8 @@ class AgentGraphBehavior(unittest.TestCase):
     def test_retry_after_sql_error_feeds_the_critique_back(self):
         llm = ScriptedLLM({
             "planner": SQL_PLAN,
-            "sql_agent": [sql_reply("select coluna_x from fct_orders"),
-                          sql_reply("select count(*) as n from fct_orders")],
+            "sql_agent": [sql_reply("select coluna_x from fct_emprego"),
+                          sql_reply("select count(*) as n from fct_emprego")],
             "critic": APPROVE,
             "narrative": "Há N pedidos.",
         })
@@ -62,26 +62,26 @@ class AgentGraphBehavior(unittest.TestCase):
     def test_semantic_rejection_by_critic_llm_triggers_retry(self):
         llm = ScriptedLLM({
             "planner": SQL_PLAN,
-            "sql_agent": [sql_reply("select count(*) as n from fct_orders"),
-                          sql_reply("select count(*) as n from fct_orders where is_late = 1")],
-            "critic": [json.dumps({"approved": False, "reason": "não filtra atrasos"}), APPROVE],
+            "sql_agent": [sql_reply("select count(*) as n from fct_emprego"),
+                          sql_reply("select count(*) as n from fct_emprego where saldo > 0")],
+            "critic": [json.dumps({"approved": False, "reason": "não filtra saldo positivo"}), APPROVE],
             "narrative": "ok",
         })
         out = self.run_graph(llm)
         self.assertTrue(out["approved"])
         self.assertEqual(out["attempts"], 1)
-        self.assertIn("is_late", out["sql"])
+        self.assertIn("saldo > 0", out["sql"])
 
     def test_gives_up_after_max_attempts_and_never_writes(self):
-        llm = ScriptedLLM({"planner": SQL_PLAN, "sql_agent": sql_reply("drop table fct_orders")})
+        llm = ScriptedLLM({"planner": SQL_PLAN, "sql_agent": sql_reply("drop table fct_emprego")})
         memory = InMemoryStore()
         out = self.run_graph(llm, memory=memory)
         self.assertFalse(out["approved"])
         self.assertEqual(out["attempts"], 3)
         self.assertIn("Não consegui", out["answer"])
         self.assertNotIn("narrative", llm.roles_called())  # falha não gasta LLM de narrativa
-        self.assertEqual(memory.recall("pedidos tabela"), [])  # nada memorizado
-        self.assertNotIn("error", AnalyticsTools().query_metric("orders_count"))  # dados intactos
+        self.assertEqual(memory.recall("emprego tabela"), [])  # nada memorizado
+        self.assertNotIn("error", AnalyticsTools().query_metric("admissoes"))  # dados intactos
 
     def test_prompt_injection_is_blocked_before_any_llm_call(self):
         llm = ScriptedLLM({})
@@ -106,7 +106,7 @@ class AgentGraphBehavior(unittest.TestCase):
     def test_invalid_planner_output_falls_back_to_sql(self):
         llm = ScriptedLLM({
             "planner": "isso não é json",
-            "sql_agent": sql_reply("select count(*) as n from fct_orders"),
+            "sql_agent": sql_reply("select count(*) as n from fct_emprego"),
             "critic": APPROVE,
             "narrative": "ok",
         })
@@ -118,7 +118,7 @@ class AgentGraphBehavior(unittest.TestCase):
         bad_plan = json.dumps({"strategy": "metric", "metric": "inventada", "dimensions": []})
         llm = ScriptedLLM({
             "planner": bad_plan,
-            "sql_agent": sql_reply("select count(*) as n from fct_orders"),
+            "sql_agent": sql_reply("select count(*) as n from fct_emprego"),
             "critic": APPROVE,
             "narrative": "ok",
         })
@@ -133,7 +133,7 @@ class AgentGraphBehavior(unittest.TestCase):
         llm2 = ScriptedLLM({"planner": METRIC_PLAN, "narrative": "ok"})
         self.run_graph(llm2, memory=memory)
         planner_system = next(m for r, m in llm2.calls if r == "planner")[0][1]
-        self.assertIn("a métrica revenue", planner_system)
+        self.assertIn("a métrica saldo", planner_system)
 
 
 if __name__ == "__main__":

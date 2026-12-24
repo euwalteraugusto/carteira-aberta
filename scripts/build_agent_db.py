@@ -1,7 +1,7 @@
 """Gera o banco que o AGENTE enxerga: só as tabelas de fatos, sem views de staging.
 
-O dbt grava tudo em data/warehouse/olist.duckdb (staging + marts). O agente, porém, só
-precisa de fct_orders e fct_order_items. Dar a ele um banco com apenas essas tabelas é a
+O dbt grava tudo em data/warehouse/caged.duckdb (staging + marts). O agente, porém, só
+precisa de fct_emprego e fct_admissoes_ti. Dar a ele um banco com apenas essas tabelas é a
 forma mais forte de allowlist: o que não existe não pode ser lido, nem por um SQL que
 passe pelas outras camadas.
 
@@ -16,9 +16,9 @@ from pathlib import Path
 import duckdb
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data" / "warehouse" / "olist.duckdb"
+SOURCE = ROOT / "data" / "warehouse" / "caged.duckdb"
 TARGET = ROOT / "data" / "warehouse" / "agent.duckdb"
-TABLES = ("fct_orders", "fct_order_items")
+TABLES = ("fct_emprego", "fct_admissoes_ti")
 
 
 def build_agent_db(source: Path = SOURCE, target: Path = TARGET) -> list[str]:

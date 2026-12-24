@@ -7,6 +7,7 @@ select
     cbo,
     ocupacao,
     area_ti,
+    case when month(mes) <= 10 then 'Sim' else 'Não' end         as jan_a_out,
     faixa_etaria,
     sexo,
     escolaridade,

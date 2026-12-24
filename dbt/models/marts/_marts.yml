@@ -15,6 +15,8 @@ models:
           - accepted_values:
               arguments:
                 values: ['Dados', 'Desenvolvimento', 'Infraestrutura e segurança', 'Suporte', 'Gestão', 'Fora de TI']
+      - {name: em_ti, description: "Sim para ocupações de tecnologia."}
+      - {name: jan_a_out, description: "Sim para janeiro a outubro: recorte comparável entre anos, já que 2026 vai até outubro."}
       - {name: faixa_etaria, description: "Até 17, 18 a 24, 25 a 29, 30 a 39, 40 a 49, 50 ou mais."}
       - {name: sexo, description: "Homem ou Mulher, como no registro oficial."}
       - {name: admissoes, description: "Contratações.", tests: [not_null]}

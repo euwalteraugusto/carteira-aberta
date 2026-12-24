@@ -1,10 +1,11 @@
 version: 2
 
 # Parquets gerados por scripts/download_caged.py (caminho relativo a dbt/).
+# CAGED_DIR aponta para outra pasta, como a dos dados sintéticos usados no CI.
 sources:
   - name: caged
     meta:
-      external_location: "read_parquet('../data/raw/caged/caged_*.parquet')"
+      external_location: "read_parquet('{{ env_var('CAGED_DIR', '../data/raw/caged') }}/caged_*.parquet')"
     tables:
       - name: movimentacoes
         description: "Microdados do Novo CAGED: 1 linha por admissão ou desligamento declarado."

@@ -27,31 +27,34 @@ class WarehouseIntegration(unittest.TestCase):
                 self.assertGreaterEqual(res["row_count"], 1, m.name)
                 self.assertEqual(res["columns"][-1], m.name)
 
-    def test_revenue_matches_manual_sql(self):
+    def test_saldo_matches_manual_sql(self):
         catalog = Catalog.load()
-        via_metric = warehouse.run_readonly(SETTINGS, catalog.build_query("revenue"))["rows"][0][0]
+        via_metric = warehouse.run_readonly(SETTINGS, catalog.build_query("saldo"))["rows"][0][0]
         manual = warehouse.run_readonly(
-            SETTINGS, "select sum(items_value) from fct_orders where order_status <> 'canceled'"
+            SETTINGS, "select sum(admissoes - desligamentos) from fct_emprego"
         )["rows"][0][0]
         self.assertAlmostEqual(via_metric, manual, places=2)
 
     def test_fact_tables_are_consistent(self):
+        """As duas tabelas vêm da mesma base; só diferem nas exclusões (EXC), que são raras."""
         res = warehouse.run_readonly(
             SETTINGS,
-            "select (select count(*) from fct_orders), (select count(distinct order_id) from fct_order_items)",
+            "select (select sum(admissoes) from fct_emprego where em_ti = 'Sim'), "
+            "(select count(*) from fct_admissoes_ti)",
         )["rows"][0]
         self.assertGreater(res[0], 0)
-        self.assertLessEqual(res[1], res[0])
+        self.assertLessEqual(res[0], res[1])
+        self.assertAlmostEqual(res[0] / res[1], 1, delta=0.03)
 
     def test_row_limit_truncates(self):
         small = Settings(warehouse_path=SETTINGS.warehouse_path, sql_max_rows=5)
-        res = warehouse.run_readonly(small, "select * from fct_orders")
+        res = warehouse.run_readonly(small, "select * from fct_emprego")
         self.assertEqual(res["row_count"], 5)
         self.assertTrue(res["truncated"])
 
     def test_guard_blocks_write_before_reaching_db(self):
         with self.assertRaises(SqlGuardError):
-            warehouse.run_readonly(SETTINGS, "delete from fct_orders")
+            warehouse.run_readonly(SETTINGS, "delete from fct_emprego")
 
     def test_database_itself_is_read_only(self):
         """Segunda camada: mesmo que o guardrail falhasse, o DuckDB recusa escrita."""
@@ -60,15 +63,15 @@ class WarehouseIntegration(unittest.TestCase):
             with self.assertRaises(duckdb.Error):
                 con.execute("create table hack as select 1")
             with self.assertRaises(duckdb.Error):
-                con.execute(f"select * from read_csv('{REPO_ROOT / 'data' / 'raw' / 'olist_orders_dataset.csv'}')")
+                con.execute(f"select * from read_csv('{REPO_ROOT / 'data' / 'raw' / 'caged.csv'}')")
         finally:
             con.close()
 
     def test_describe_table_whitelist(self):
-        cols = warehouse.describe_table(SETTINGS, "fct_orders")
-        self.assertIn("order_id", [c["column"] for c in cols])
+        cols = warehouse.describe_table(SETTINGS, "fct_emprego")
+        self.assertIn("ocupacao", [c["column"] for c in cols])
         with self.assertRaises(ValueError):
-            warehouse.describe_table(SETTINGS, "stg_orders")
+            warehouse.describe_table(SETTINGS, "stg_movimentacoes")
 
 
 
@@ -79,8 +82,8 @@ class QueryTimeout(unittest.TestCase):
 
         fast = Settings(warehouse_path=SETTINGS.warehouse_path, sql_max_rows=10, sql_timeout_s=1.0)
         heavy = (
-            "select count(*) from fct_orders a cross join fct_orders b "
-            "cross join fct_orders c cross join fct_orders d"
+            "select count(*) from fct_emprego a cross join fct_emprego b "
+            "cross join fct_emprego c cross join fct_emprego d"
         )
         start = time.perf_counter()
         with self.assertRaises(warehouse.QueryTimeoutError) as ctx:
@@ -101,12 +104,12 @@ class AgentDatabaseIsRestricted(unittest.TestCase):
             views = con.execute("select count(*) from duckdb_views() where not internal").fetchone()[0]
         finally:
             con.close()
-        self.assertEqual(tables, {"fct_orders", "fct_order_items"})
+        self.assertEqual(tables, {"fct_emprego", "fct_admissoes_ti"})
         self.assertEqual(views, 0)
 
     def test_staging_tables_do_not_exist_for_the_agent(self):
         from trusted_analytics.mcp_server.tools import AnalyticsTools
 
-        for table in ("stg_customers", "stg_orders", "olist_customers_dataset"):
+        for table in ("stg_movimentacoes", "cbo_ocupacoes", "movimentacoes"):
             res = AnalyticsTools().run_sql_readonly(f"select * from {table}")
             self.assertIn("error", res, table)

@@ -169,7 +169,7 @@ def main() -> int:
         for job in as_completed(jobs):
             try:
                 print(job.result(), flush=True)
-            except Exception as exc:  # um mês com problema não derruba os demais
+            except Exception as exc:  # noqa: BLE001  um mês com problema não derruba os demais
                 failed.append(jobs[job])
                 print(f"{jobs[job]}: FALHOU ({exc})", file=sys.stderr, flush=True)
     if failed:

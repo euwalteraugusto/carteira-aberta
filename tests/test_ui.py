@@ -16,8 +16,8 @@ except ModuleNotFoundError:
     READY = False
 
 UI = str(REPO_ROOT / "ui" / "streamlit_app.py") if READY else ""
-METRIC_Q = "Qual a receita por estado do cliente?"
-FREE_SQL_Q = "Quais são as 3 categorias com maior receita? (desempate por ordem alfabética)"
+METRIC_Q = "Quantos desligamentos houve em cada estado em 2026?"
+FREE_SQL_Q = "Quantas contratações em tecnologia tiveram salário acima de 10 mil reais em 2026?"
 
 
 @unittest.skipUnless(READY, "dependências ou warehouse ausentes")

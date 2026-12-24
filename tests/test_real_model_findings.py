@@ -16,16 +16,16 @@ class Ranking(unittest.TestCase):
     catalog = Catalog.load()
 
     def test_category_ranking_is_sorted_by_value(self):
-        sql = self.catalog.build_query("revenue", ["customer_state"], 3)
-        self.assertIn("order by revenue desc nulls last, customer_state", sql)
+        sql = self.catalog.build_query("saldo", ["uf"], 3)
+        self.assertIn("order by saldo desc nulls last, uf", sql)
 
     def test_time_series_stays_chronological_unless_ranked(self):
-        self.assertIn("order by purchase_month limit", self.catalog.build_query("revenue", ["purchase_month"]))
-        ranked = self.catalog.build_query("revenue", ["purchase_month"], 1, "asc")
-        self.assertIn("order by revenue asc nulls last", ranked)
+        self.assertIn("order by mes limit", self.catalog.build_query("saldo", ["mes"]))
+        ranked = self.catalog.build_query("saldo", ["mes"], 1, "asc")
+        self.assertIn("order by saldo asc nulls last", ranked)
 
     def test_first_row_is_the_largest(self):
-        rows = AnalyticsTools().query_metric("revenue", ["customer_state"])["rows"]
+        rows = AnalyticsTools().query_metric("saldo", ["uf"])["rows"]
         values = [r[1] for r in rows if r[1] is not None]
         self.assertEqual(values, sorted(values, reverse=True))
 
@@ -88,8 +88,8 @@ class PartialNarrative(unittest.TestCase):
     def test_extremes_are_computed_over_every_row(self):
         """O modelo apontou abril/2018 como o maior mês; o certo era novembro/2017."""
         rows = [["2017-11", 1003862.14], ["2018-04", 1003592.98], ["2016-12", 10.9], ["x", None]]
-        text = _extremes(["purchase_month", "revenue"], rows)
-        self.assertEqual(text, 'revenue: {"maior": ["2017-11", 1003862.14], "menor": ["2016-12", 10.9]}')
+        text = _extremes(["mes", "saldo"], rows)
+        self.assertEqual(text, 'saldo: {"maior": ["2017-11", 1003862.14], "menor": ["2016-12", 10.9]}')
         self.assertIn('"maior": [72]', self._run(73)[1])
         self.assertEqual(_extremes(["n"], [[1]]), "(não se aplica)")
 
