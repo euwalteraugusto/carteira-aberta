@@ -1,8 +1,12 @@
-# Trusted Analytics Agent
+# Carteira Aberta
 
-> Li que a IA está tirando vagas em tecnologia e fui conferir nos dados oficiais: **o maior tombo das contratações em TI foi em 2023, não agora.** Este projeto é o painel com esses achados e o robô multi-agente que responde perguntas sobre 58 meses de emprego formal no Brasil, com cada conta conferida.
+**Trusted Analytics Agent:** dados oficiais de emprego e um robô multi-agente que mostra as contas.
 
-![Painel com os achados](docs/imagens/painel.png)
+> Li que a IA está tirando vagas em tecnologia e fui conferir nos dados oficiais: **as contratações em TI começaram a cair antes do ChatGPT, e o maior tombo foi em 2023.** Este projeto reúne a página com esses achados e o robô que responde perguntas sobre 58 meses de emprego formal no Brasil, com cada consulta executada e validada antes da resposta.
+
+![Página Carteira Aberta: contratações em TI mês a mês, com a data de lançamento do ChatGPT](docs/imagens/carteira-aberta.png)
+
+A página tem a história dos dados, uma ficha para cada uma de 28 profissões e respostas reais do robô. Para abrir: `python -m http.server 8600 -d site` e acesse `http://localhost:8600`. O mesmo conteúdo em 8 páginas está no [carrossel em PDF](divulgacao/carrossel.pdf).
 
 Fonte: microdados do Novo CAGED (Ministério do Trabalho e Emprego), de janeiro de 2022 a outubro de 2026. Projeto de portfólio e aprendizado, desenvolvido em colaboração com o Claude Code; as decisões estão nas [ADRs](docs/adr/).
 
@@ -16,7 +20,7 @@ Sempre de janeiro a outubro, para comparar anos com os mesmos meses.
 | Saldo de vagas | 54.883 | 12.402 | 21.271 | 16.574 | 3.674 |
 | Jovens de 18 a 24 anos nas contratações | 28,0% | 29,3% | 29,3% | 29,3% | 29,7% |
 
-1. **A queda aconteceu em 2023.** As contratações em TI caíram 25% naquele ano e, de lá até 2026, subiram 8%. Ainda assim, 2026 é fraco: 6% menos contratações que em 2025 e o menor saldo dos cinco anos.
+1. **A queda começou antes do ChatGPT e foi maior em 2023.** Em outubro de 2022, um mês antes do lançamento, as contratações já estavam 16% abaixo da média do primeiro semestre. As contratações em TI caíram 25% em 2023 e, de lá até 2026, subiram 8%. Ainda assim, 2026 é fraco: 6% menos contratações que em 2025 e o menor saldo dos cinco anos.
 2. **Os jovens não perderam espaço em TI como um todo.** A fatia deles foi de 28,0% para 29,7%. Só em desenvolvimento houve leve queda, de 27,2% para 26,4%.
 3. **No mesmo cargo, mulheres entram ganhando 14% menos.** Para analista de desenvolvimento de sistemas em 2026, a mediana é de R$ 6.500 contra R$ 7.543 dos homens. A diferença é de 1% entre 18 e 24 anos e fica entre 13% e 15% dos 25 aos 49. O dado não registra experiência.
 
@@ -116,6 +120,10 @@ $env:LLM_PROVIDER = "demo"
 .\.venv\Scripts\python.exe -m streamlit run ui\streamlit_app.py
 ```
 
+É neste painel que se fazem perguntas livres ao robô (a página estática só mostra respostas gravadas):
+
+![Painel local com o robô](docs/imagens/painel.png)
+
 O painel roda tudo em um processo. Para usar a API separada, suba `uvicorn --factory trusted_analytics.api.app:create_app` e defina `API_URL` antes de abrir o painel.
 
 ### Com os dados reais
@@ -127,6 +135,8 @@ Remove-Item Env:CAGED_DIR -ErrorAction SilentlyContinue
 ```
 
 Depois, repita o `dbt build` e o `build_agent_db.py`. O servidor oficial é lento: o download leva horas, ocupa cerca de 2 GB e pode ser interrompido e retomado. A montagem levou 12 minutos em um computador com 8 GB de memória.
+
+Para refazer a página e as peças de divulgação com os dados novos: `scripts\build_site_data.py` e depois `scripts\build_social.py` (usa o Chrome instalado).
 
 ### Medir um LLM real sem pagar
 
@@ -183,10 +193,12 @@ src/trusted_analytics/
   memory/        memória em processo e em Redis
   evals/         harness, correção, modo offline
   api/           FastAPI e serviço de aplicação
-ui/              painel Streamlit
+site/            página Carteira Aberta (HTML, CSS e JavaScript, sem dependências)
+divulgacao/      carrossel e capas, gerados dos mesmos dados da página
+ui/              painel Streamlit para perguntas livres
 dbt/             staging e marts do Novo CAGED (DuckDB)
 evals/           gabarito e relatórios
-scripts/         download do CAGED, dados fictícios e banco do agente
+scripts/         download do CAGED, dados fictícios, banco do agente, página e carrossel
 tests/           testes automáticos
 docs/            roadmap, arquitetura, diagrama e ADRs
 ```
@@ -198,7 +210,8 @@ docs/            roadmap, arquitetura, diagrama e ADRs
 | Dados | dbt-core + DuckDB |
 | Memória e cache | Redis, com fallback em processo |
 | Observabilidade | trace próprio; Langfuse opcional |
-| API e painel | FastAPI e Streamlit |
+| API e painel local | FastAPI e Streamlit |
+| Página | HTML, CSS e JavaScript puros |
 | Qualidade | pytest, ruff, gabarito próprio, GitHub Actions |
 
 Código em inglês; mensagens, prompts e documentação em português. Veja também o [roadmap](docs/PLANO.md) e o [guia de arquitetura](docs/ARQUITETURA.md).

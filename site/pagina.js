@@ -144,7 +144,7 @@ $("c-gap").innerHTML = DADOS.diferenca.map(d => {
 /* Robô: respostas reais gravadas */
 const PASSO = { guardrail_in: "Guarda da entrada", recall_memory: "Memória", planner: "Planejador", schema_agent: "Estrutura dos dados", sql_agent: "Escreve o SQL", approval_gate: "Aprovação", critic: "Executa e confere", memory_write: "Guarda na memória", viz_agent: "Escolhe o gráfico", narrative: "Redige" };
 const respostas = DADOS.robo.respostas;
-const limpa = t => t.replace(/\*\*/g, "").replace(/[ \t]+\n/g, "\n").replace(/R\$(?=\d)/g, "R$ ").trim();
+const limpa = t => t.replace(/\*\*/g, "").replace(/[\u00a0\u202f]/g, " ").replace(/[ \t]+\n/g, "\n").replace(/R\$(?=\d)/g, "R$ ").trim();
 const abreFicha = i => {
   const r = respostas[i], ok = r.status === "answered";
   document.querySelectorAll("#perguntas button").forEach((b, k) => b.setAttribute("aria-pressed", k === i));
