@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data" / "warehouse" / "caged.duckdb"
 TARGET = ROOT / "data" / "warehouse" / "agent.duckdb"
 TABLES = ("fct_emprego", "fct_admissoes_ti")
+# Ordenar agrupa valores repetidos, o que reduz bastante o arquivo por compressão.
+ORDER = "ocupacao, uf, faixa_etaria, sexo, mes"
 
 
 def build_agent_db(source: Path = SOURCE, target: Path = TARGET) -> list[str]:
@@ -28,10 +30,11 @@ def build_agent_db(source: Path = SOURCE, target: Path = TARGET) -> list[str]:
         target.unlink()
     quoted = str(source).replace("'", "''")
     con = duckdb.connect(str(target))
+    con.execute("SET memory_limit='2GB'")
     try:
         con.execute(f"ATTACH '{quoted}' AS src (READ_ONLY)")
         for table in TABLES:
-            con.execute(f"CREATE TABLE {table} AS SELECT * FROM src.main.{table}")
+            con.execute(f"CREATE TABLE {table} AS SELECT * FROM src.main.{table} ORDER BY {ORDER}")
         con.execute("DETACH src")
         return [r[0] for r in con.execute("SELECT table_name FROM duckdb_tables() ORDER BY 1").fetchall()]
     finally:

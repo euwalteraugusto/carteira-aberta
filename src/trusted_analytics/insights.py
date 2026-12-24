@@ -6,6 +6,7 @@ frase muda junto. Comparações entre anos usam só janeiro a outubro, porque 20
 
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
 from .mcp_server.tools import AnalyticsTools
@@ -31,6 +32,23 @@ def trend(before: float, after: float) -> str:
     if abs(pct) < 1:
         return "ficaram estáveis"
     return f"{'cresceram' if pct > 0 else 'caíram'} {br(abs(pct))}%"
+
+
+def signed(pct: float) -> str:
+    return f"{'+' if pct > 0 else ''}{br(pct)}%"
+
+
+def hiring_title(hires: dict[int, float]) -> str:
+    """Diz quando a queda aconteceu: comparar só o primeiro e o último ano sugeriria uma queda
+    contínua mesmo quando ela se concentrou em um único ano."""
+    years = sorted(hires)
+    drops = {y: change(hires[p], hires[y]) for p, y in itertools.pairwise(years)}
+    worst = min(drops, key=drops.get)
+    if hires[years[-1]] < hires[years[0]] and drops[worst] <= -10 and worst < years[-1]:
+        after = change(hires[worst], hires[years[-1]])
+        return (f"As contratações em TI caíram {br(-drops[worst])}% em {worst}; "
+                f"desde então, {signed(after)}")
+    return f"As contratações em TI {trend(hires[years[0]], hires[years[-1]])} de {years[0]} a {years[-1]}"
 
 
 class InsightError(RuntimeError):
@@ -70,6 +88,8 @@ def build_insights(tools: AnalyticsTools) -> dict[str, Any]:
     hires = {r[0]: r[1] for r in _rows(tools, "admissoes", ["ano"], TI)}
     balance = {r[0]: r[1] for r in _rows(tools, "saldo", ["ano"], TI)}
     young = {r[0]: r[1] for r in _rows(tools, "participacao_jovens", ["ano"], TI)}
+    dev_young = dict(
+        _rows(tools, "participacao_jovens", ["ano"], {**TI, "area_ti": "Desenvolvimento"}))
     scientist = _one(tools, "salario_mediano_ti", {**NOW, "ocupacao": "cientista de dados"})
 
     kpis = [
@@ -95,11 +115,13 @@ def build_insights(tools: AnalyticsTools) -> dict[str, Any]:
         young_title = f"A fatia dos jovens em TI {verb} {br(abs(young_pp), 1)} p.p. desde {FIRST}"
     findings = [
         {"id": "contratacoes", "type": "year",
-         "title": f"As contratações em TI {trend(hires[FIRST], hires[LAST])} de {FIRST} a {LAST}",
+         "title": hiring_title(hires),
          "subtitle": "Contratações em tecnologia, janeiro a outubro de cada ano",
          "columns": ["Ano", "Contratações"], "rows": [[str(k), v] for k, v in hires.items()]},
         {"id": "jovens", "type": "year", "title": young_title,
-         "subtitle": "Pessoas de 18 a 24 anos no total de contratações de TI (%), janeiro a outubro",
+         "subtitle": "Pessoas de 18 a 24 anos nas contratações de TI (%), janeiro a outubro. Só em "
+                     f"desenvolvimento: {br(dev_young[FIRST] * 100, 1)}% em {FIRST} e "
+                     f"{br(dev_young[LAST] * 100, 1)}% em {LAST}",
          "columns": ["Ano", "Jovens (%)"],
          "rows": [[str(k), round(v * 100, 1)] for k, v in young.items()]},
         {"id": "salario_idade", "type": "bar",
@@ -108,18 +130,22 @@ def build_insights(tools: AnalyticsTools) -> dict[str, Any]:
          "subtitle": f"Salário mediano de contratação em {LAST} (R$)",
          "columns": ["Faixa etária", "Salário mediano"], "rows": ages},
         {"id": "salario_ocupacao", "type": "bar",
-         "title": f"{areas[0][0]} lidera os salários de entrada em TI",
+         "title": f"{areas[0][0]} tem o maior salário de contratação em TI",
          "subtitle": f"Salário mediano de contratação em {LAST} (R$), 10 maiores",
          "columns": ["Ocupação", "Salário mediano"], "rows": areas[:10]},
     ]
     changes = occupation_changes(tools)
     if changes:
         name, pct = changes[0]
+        by_year = dict(_rows(tools, "admissoes", ["ano"], {**TI, "ocupacao": name}))
+        middle = FIRST + 1
         findings.insert(2, {
             "id": "ocupacoes", "type": "bar",
             "title": f"{name}: contratações {'caíram' if pct < 0 else 'cresceram'} {br(abs(pct))}%",
             "subtitle": f"Variação das contratações de {FIRST} a {LAST} (%), janeiro a outubro, nas "
-                        "ocupações de TI que mais contratam",
+                        f"ocupações de TI que mais contratam. {name}: "
+                        f"{signed(change(by_year[FIRST], by_year[middle]))} até {middle} e "
+                        f"{signed(change(by_year[middle], by_year[LAST]))} depois",
             "columns": ["Ocupação", "Variação (%)"], "rows": changes})
     if {"Homem", "Mulher"} <= sexes.keys():
         gap = (1 - sexes["Mulher"] / sexes["Homem"]) * 100
